@@ -67,7 +67,7 @@ _2 families, 3 suites, 68 cases: 64 with a judge (exact 56, position 8; expected
 ### GPU and NVN
 
 <!-- counts: category gpu -->
-_5 families, 52 suites, 1282 cases: 1067 with a judge (exact 975, ulp 56, position 23, level 2, bound 11; expected from the driver 18, astcenc 43, another reference 115, the specification 891), 209 without one, 6 not yet seen judged._
+_5 families, 52 suites, 1310 cases: 1072 with a judge (exact 975, ulp 56, position 28, level 2, bound 11; expected from the driver 18, astcenc 43, another reference 115, the specification 896), 232 without one, 6 not yet seen judged._
 <!-- /counts -->
 
 - **[Graphics](./families/Graphics.md)** - the drawing suites, clear to tex8k, and
@@ -114,7 +114,7 @@ _1 family, 2 suites, 35 cases: 0 with a judge, 0 without one, 35 not yet seen ju
 ### Speed
 
 <!-- counts: category speed -->
-_1 family, 6 suites, 36 cases: 0 with a judge, 36 without one._
+_1 family, 7 suites, 52 cases: 0 with a judge, 52 without one._
 <!-- /counts -->
 
 - **[Pace](./families/Pace.md)** - how fast the machine goes: the processor's loops on each core, memory, a thread

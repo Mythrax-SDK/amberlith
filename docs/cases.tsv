@@ -3,7 +3,7 @@
 # expected answer comes from when a line says, and the builds whose reports had it.
 # Written by tools/case-counts.py catalogue from these reports; the docs' counts by case-counts.py write.
 # host: Amberlith host build
-# nro: Amberlith 1.2.0 (v1.1.0-5-g1700bd1-dirty), machine scarletnx 8f7edaa
+# nro: Amberlith 1.2.0 (v1.2.0-35-g3c867ac), machine scarletnx ec3b863
 # ounce: edenprobe 0.18.1 (v0.18.1-5-gafd862f)
 suite	case	family	judge	from	builds
 selfcheck	integer arithmetic	judge	none	-	nro,ounce,host
@@ -276,7 +276,7 @@ support	the word nowindow keeps the mod's window closed and nothing else	judge	n
 support	with no pad to read, the start screen draws no tab and no key, and says its run begins by itself	judge	none	-	nro,host
 support	with no pad to read, the running screen offers no B and says the results come up by themselves	judge	none	-	nro,host
 support	with no pad to read, the results draw no key and no hint to press, and count down in words	judge	none	-	nro,host
-support	the game level's shape takes each key's range or words, and a bad value says the one in effect	judge	none	-	host
+support	the game level's shape takes each key's range or words, and a bad value says the one in effect	judge	none	-	nro,host
 reference	clip space origin is the middle of the target	judge	none	-	nro,ounce,host
 reference	clip space plus y is the top of the target	judge	none	-	nro,ounce,host
 reference	clip space minus y is the bottom of the target	judge	none	-	nro,ounce,host
@@ -830,30 +830,30 @@ reference	pace: the vector loop leaves the sums worked out apart	judge	none	-	nr
 reference	pace: the memory walk reads every slot once before it is back at its start	judge	none	-	nro,ounce,host
 reference	libc: the tied sort hands over ids 0 to 15, four to a key, marks from 0xa0	judge	none	-	nro,host
 reference	libc: the tied sort judge takes the ties in any order and refuses a torn, lost or unsorted record	judge	none	-	nro,host
-reference	gbavideo: the line and flag judges pass the GBA's frames and refuse five wrong ones, each with its sentence	judge	none	-	host
-reference	gbavideo: the frame judge takes 280896 cycles within 128 and refuses lines of 1228 cycles	judge	none	-	host
-reference	gbavideo: the interrupt judges take one a line and one a frame on its line, and refuse one late, one more and one lost	judge	none	-	host
-reference	gbavideo: the memory judges take the GBA's byte rule and mirrors, and refuse a lone byte, OAM taking one and a lost store	judge	none	-	host
+reference	gbavideo: the line and flag judges pass the GBA's frames and refuse five wrong ones, each with its sentence	judge	none	-	nro,host
+reference	gbavideo: the frame judge takes 280896 cycles within 128 and refuses lines of 1228 cycles	judge	none	-	nro,host
+reference	gbavideo: the interrupt judges take one a line and one a frame on its line, and refuse one late, one more and one lost	judge	none	-	nro,host
+reference	gbavideo: the memory judges take the GBA's byte rule and mirrors, and refuse a lone byte, OAM taking one and a lost store	judge	none	-	nro,host
 reference	tex8k's many textures each fill a cell, every texel apart from the others'	judge	none	-	nro,host
-reference	pace-code: the four integer chains kernel leaves the answers worked out apart	judge	none	-	host
-reference	pace-code: the umulh and madd kernel leaves the answers worked out apart	judge	none	-	host
-reference	pace-code: the udiv and sdiv kernel leaves the answers worked out apart	judge	none	-	host
-reference	pace-code: the calls kernel leaves the answers worked out apart	judge	none	-	host
-reference	pace-code: the indirect calls kernel leaves the answers worked out apart	judge	none	-	host
-reference	pace-code: the switch kernel leaves the answers worked out apart	judge	none	-	host
-reference	pace-code: the branches kernel leaves the answers worked out apart	judge	none	-	host
-reference	pace-code: the table kernel leaves the answers worked out apart	judge	none	-	host
-reference	pace-code: the fsqrt and fdiv kernel leaves the answers worked out apart	judge	none	-	host
-reference	pace-code: the bytes kernel leaves the answers worked out apart	judge	none	-	host
-reference	pace-code: the crc32 kernel leaves the answers worked out apart	judge	none	-	host
-reference	pace-code: the aes kernel leaves the answers worked out apart	judge	none	-	host
-reference	pace-code: the sha256 kernel leaves the answers worked out apart	judge	none	-	host
-reference	pace-code: the exclusive kernel leaves the answers worked out apart	judge	none	-	host
-reference	pace-code: the core kernel leaves the answers worked out apart	judge	none	-	host
-reference	pace-code: the vector of singles kernel leaves the answers worked out apart	judge	none	-	host
-reference	game: the work note says each frame's draws, dispatches and submissions, the time a draw, and the thread's counted time	judge	none	-	host
-reference	wimsy: the game level's crowd, its world, its drawings' textures, and the machine that draws it as asked	judge	none	-	host
-reference	wimsy: the game level's shape: its keys' words, the line, the names' tag, a model's draws, a small crowd	judge	none	-	host
+reference	pace-code: the four integer chains kernel leaves the answers worked out apart	judge	none	-	nro,host
+reference	pace-code: the umulh and madd kernel leaves the answers worked out apart	judge	none	-	nro,host
+reference	pace-code: the udiv and sdiv kernel leaves the answers worked out apart	judge	none	-	nro,host
+reference	pace-code: the calls kernel leaves the answers worked out apart	judge	none	-	nro,host
+reference	pace-code: the indirect calls kernel leaves the answers worked out apart	judge	none	-	nro,host
+reference	pace-code: the switch kernel leaves the answers worked out apart	judge	none	-	nro,host
+reference	pace-code: the branches kernel leaves the answers worked out apart	judge	none	-	nro,host
+reference	pace-code: the table kernel leaves the answers worked out apart	judge	none	-	nro,host
+reference	pace-code: the fsqrt and fdiv kernel leaves the answers worked out apart	judge	none	-	nro,host
+reference	pace-code: the bytes kernel leaves the answers worked out apart	judge	none	-	nro,host
+reference	pace-code: the crc32 kernel leaves the answers worked out apart	judge	none	-	nro,host
+reference	pace-code: the aes kernel leaves the answers worked out apart	judge	none	-	nro,host
+reference	pace-code: the sha256 kernel leaves the answers worked out apart	judge	none	-	nro,host
+reference	pace-code: the exclusive kernel leaves the answers worked out apart	judge	none	-	nro,host
+reference	pace-code: the core kernel leaves the answers worked out apart	judge	none	-	nro,host
+reference	pace-code: the vector of singles kernel leaves the answers worked out apart	judge	none	-	nro,host
+reference	game: the work note says each frame's draws, dispatches and submissions, the time a draw, and the thread's counted time	judge	none	-	nro,host
+reference	wimsy: the game level's crowd, its world, its drawings' textures, and the machine that draws it as asked	judge	none	-	nro,host
+reference	wimsy: the game level's shape: its keys' words, the line, the names' tag, a model's draws, a small crowd	judge	none	-	nro,host
 cpu	clz counts each of sixteen 8-bit lanes	cpu	exact	spec	nro
 cpu	clz counts each of eight 16-bit lanes	cpu	exact	spec	nro
 cpu	clz counts each of four 32-bit lanes	cpu	exact	spec	nro
@@ -1851,6 +1851,22 @@ pace-cpu	core 1 runs the vector loop	pace	none	-	nro
 pace-cpu	core 2 runs the integer loop	pace	none	-	nro
 pace-cpu	core 2 runs the floating point loop	pace	none	-	nro
 pace-cpu	core 2 runs the vector loop	pace	none	-	nro
+pace-code	four chains of add, eor and shifts side by side	pace	none	-	nro
+pace-code	a chain of umulh and madd	pace	none	-	nro
+pace-code	a chain of udiv and sdiv	pace	none	-	nro
+pace-code	calls three deep through bl and ret	pace	none	-	nro
+pace-code	calls through blr to one of eight leaves	pace	none	-	nro
+pace-code	a switch through br to one of sixteen cases	pace	none	-	nro
+pace-code	tbz and tbnz on bits a shift register picks	pace	none	-	nro
+pace-code	a 16 KiB table read and written by byte, halfword and word	pace	none	-	nro
+pace-code	a chain of fsqrt and fdiv through fcvtzs and scvtf	pace	none	-	nro
+pace-code	bytes through tbl, cmeq, uaddlv and ext	pace	none	-	nro
+pace-code	crc32x and crc32cx over 64 KiB	pace	none	-	nro
+pace-code	aese and aesmc over 64 KiB	pace	none	-	nro
+pace-code	sha256h, sha256h2, sha256su0 and sha256su1 over 64 KiB	pace	none	-	nro
+pace-code	ldaxr and stlxr adding, with no other thread	pace	none	-	nro
+pace-code	a list, a matrix and a state machine, as CoreMark's	pace	none	-	nro
+pace-code	four chains of singles through fmla, fmul, fadd, fcvtzs and scvtf	pace	none	-	nro
 pace-mem	a walk through 64 MiB reads a slot at a time	pace	none	-	nro
 pace-mem	32 MiB are filled with one word, eight times	pace	none	-	nro
 pace-mem	32 MiB are read and added up, eight times	pace	none	-	nro
@@ -2127,6 +2143,8 @@ game	600 frames, the main thread's part: the 99th percentile	game	none	-	nro
 game	600 frames, the render thread's part, the graphics unit's in it: the mean	game	none	-	nro
 game	600 frames, the render thread's part, the graphics unit's in it: the 99th percentile	game	none	-	nro
 game	the demos' music made nothing while the scene ran: no thread, voice or sample	game	exact	spec	nro
+game	600 frames, the render thread's recording and submitting: the mean	game	none	-	nro
+game	600 frames, the render thread's recording and submitting: the 99th percentile	game	none	-	nro
 wimsy	level 0, sprites: a graphics device and a way to the display come up	game	none	-	nro
 wimsy	level 0: 600 frames are drawn and presented	game	none	-	nro
 wimsy	level 0, frame 0 of 600 is what the processor works out	game	exact	spec	nro
@@ -2200,6 +2218,32 @@ wimsy	level 4, 600 frames, the main thread's part: the 99th percentile	game	none
 wimsy	level 4, 600 frames, the render thread's part, the graphics unit's in it: the mean	game	none	-	nro
 wimsy	level 4, 600 frames, the render thread's part, the graphics unit's in it: the 99th percentile	game	none	-	nro
 wimsy	the demos' music made nothing while the levels ran: no thread, voice or sample	game	exact	spec	nro
+wimsy	level 0, 600 frames, the render thread's recording and submitting: the mean	game	none	-	nro
+wimsy	level 0, 600 frames, the render thread's recording and submitting: the 99th percentile	game	none	-	nro
+wimsy	level 1, 600 frames, the render thread's recording and submitting: the mean	game	none	-	nro
+wimsy	level 1, 600 frames, the render thread's recording and submitting: the 99th percentile	game	none	-	nro
+wimsy	level 2, 600 frames, the render thread's recording and submitting: the mean	game	none	-	nro
+wimsy	level 2, 600 frames, the render thread's recording and submitting: the 99th percentile	game	none	-	nro
+wimsy	level 3, 600 frames, the render thread's recording and submitting: the mean	game	none	-	nro
+wimsy	level 3, 600 frames, the render thread's recording and submitting: the 99th percentile	game	none	-	nro
+wimsy	level 4, 600 frames, the render thread's recording and submitting: the mean	game	none	-	nro
+wimsy	level 4, 600 frames, the render thread's recording and submitting: the 99th percentile	game	none	-	nro
+wimsy	level 5, a game's frame: a graphics device and a way to the display come up	game	none	-	nro
+wimsy	level 5: 600 frames are drawn and presented	game	none	-	nro
+wimsy	level 5, frame 0 of 600 is what the processor works out	game	position	spec	nro
+wimsy	level 5, frame 149 of 600 is what the processor works out	game	position	spec	nro
+wimsy	level 5, frame 299 of 600 is what the processor works out	game	position	spec	nro
+wimsy	level 5, frame 449 of 600 is what the processor works out	game	position	spec	nro
+wimsy	level 5, frame 599 of 600 is what the processor works out	game	position	spec	nro
+wimsy	level 5, 600 frames, present to present: the mean	game	none	-	nro
+wimsy	level 5, 600 frames, present to present: the 99th percentile	game	none	-	nro
+wimsy	level 5, 600 frames, present to present: the longest	game	none	-	nro
+wimsy	level 5, 600 frames, the main thread's part: the mean	game	none	-	nro
+wimsy	level 5, 600 frames, the main thread's part: the 99th percentile	game	none	-	nro
+wimsy	level 5, 600 frames, the render thread's part, the graphics unit's in it: the mean	game	none	-	nro
+wimsy	level 5, 600 frames, the render thread's part, the graphics unit's in it: the 99th percentile	game	none	-	nro
+wimsy	level 5, 600 frames, the render thread's recording and submitting: the mean	game	none	-	nro
+wimsy	level 5, 600 frames, the render thread's recording and submitting: the 99th percentile	game	none	-	nro
 mandelbrot	a graphics device with compute, the programs and a way to the display come up	demo	none	-	nro
 mandelbrot	600 frames of the zoom run, every one presented	demo	none	-	nro
 mandelbrot	frame 0 draws the counts and colours the processor works out	demo	exact	spec	nro
