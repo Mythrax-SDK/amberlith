@@ -14,10 +14,14 @@
 const uint8_t WIMSY_CLEAR[4] = { 27u, 27u, 31u, 255u };
 
 const char *WimsyLevelName(uint32_t level) {
-    static const char *const NAMES[WIMSY_LEVELS] = { "sprites", "one lit model",
+    static const char *const NAMES[WIMSY_LEVELS] = { "sprites",       "one lit model",
                                                      "a scene near and far", "a heavy frame",
-                                                     "a heavy frame of 8K" };
+                                                     "a heavy frame of 8K",  "a game's frame" };
     return level < WIMSY_LEVELS ? NAMES[level] : "no level";
+}
+
+bool WimsyLevelHeavy(uint32_t level) {
+    return level == 3u || level == 4u;
 }
 
 uint32_t WimsyJudgedFrames(uint32_t frames, uint32_t out[WIMSY_JUDGED]) {
@@ -210,13 +214,16 @@ static void InstanceFacing(WimsyInstance *out, const float rows[3][3], float awa
 #define SCENE_MODELS 7u
 static const float SCENE_MODEL_Z[SCENE_MODELS] = { 0.0f,   -6.0f,   -14.0f, -30.0f,
                                                    -60.0f, -110.0f, -180.0f };
-/// Levels 3 and 4 add a crowd.
+/// Levels 3 and 4 add a crowd, rows nine units apart; the game level a thicker one, rows three
+/// and three quarter units apart and down the whole floor.
 #define CROWD_MODELS 160u
 #define CROWD_COLUMNS 8u
+#define GAME_CROWD_MODELS 384u
 /// The seed of everything chance decides in a level: where a member of the crowd stands off its
 /// place and which drawing it is. One number, so two runs draw the same crowd.
 #define CROWD_SEED 0x57494D53u
 _Static_assert(SCENE_MODELS + CROWD_MODELS <= WIMSY_INSTANCES_MAX, "the crowd fits");
+_Static_assert(SCENE_MODELS + GAME_CROWD_MODELS <= WIMSY_INSTANCES_MAX, "the game's crowd fits");
 #define SCENE_MODEL_X 3.25f
 #define SCENE_MODEL_Y 1.125f
 /// The floor, from its edge nearest the camera's first place to its far one, in rows this deep.
@@ -249,12 +256,13 @@ void WimsyViewOf(uint32_t level, uint32_t frame, uint32_t frames, float to_clip[
     }
     const float along = (float)WimsyPathAt(frame, frames) / 65536.0f;
     float eye[3], ahead[3];
-    if (level >= 3u && camera_asked) {
+    if (WimsyLevelHeavy(level) && camera_asked) {
         memcpy(eye, camera_eye, sizeof(camera_eye));
         memcpy(ahead, camera_ahead, sizeof(camera_ahead));
-    } else if (level >= 3u) {
+    } else if (WimsyLevelHeavy(level)) {
         WimsyWalkAt(along, eye, ahead);
     } else {
+        // Level 2's camera, and the game level's, which looks at its crowd down the lane.
         eye[0] = 0.0f;
         eye[1] = 1.625f + 5.0f * along * along;
         eye[2] = 6.0f + 30.0f * along * along;
@@ -387,7 +395,7 @@ static uint32_t SceneInstances(uint32_t level, uint32_t frame, uint32_t frames, 
                                uint32_t wanted, WimsyInstance *out) {
     float view[16];
     WimsyViewOf(level, frame, frames, view);
-    const uint32_t all = level >= 3u ? SCENE_MODELS + CROWD_MODELS : SCENE_MODELS;
+    const uint32_t all = WimsyInstanceCount(level);
     const uint32_t end = first >= all ? first : wanted < all - first ? first + wanted : all;
     for (uint32_t i = first; i < end; ++i) {
         int32_t s = 0, c = 0;
@@ -402,8 +410,10 @@ static uint32_t SceneInstances(uint32_t level, uint32_t frame, uint32_t frames, 
             const uint32_t chance = Chance(i);
             x = (6.0f + 3.0f * (float)(column / 2u)) * (column % 2u == 0u ? -1.0f : 1.0f) +
                 0.25f * ((float)(chance >> 8 & 0xFu) * 0.5f - 3.75f);
-            z = -3.0f - 9.0f * (float)(member / CROWD_COLUMNS) +
-                0.5f * ((float)(chance >> 16 & 0xFu) * 0.75f - 5.625f);
+            // The game level's rows are closer, so each member keeps nearer its place along.
+            const bool game = level == WIMSY_LEVEL_GAME;
+            z = -3.0f - (game ? 3.75f : 9.0f) * (float)(member / CROWD_COLUMNS) +
+                (game ? 0.25f : 0.5f) * ((float)(chance >> 16 & 0xFu) * 0.75f - 5.625f);
         }
         const float rows[3][4] = {
             { FromQ30(c), 0.0f, FromQ30(s), x },
@@ -432,6 +442,10 @@ static uint32_t SceneInstances(uint32_t level, uint32_t frame, uint32_t frames, 
             instance->tint[0] = 1.0f - 0.125f * (float)(i % 3u);
             instance->tint[1] = 1.0f - 0.125f * (float)(i % 4u);
             instance->tint[2] = 1.0f - 0.125f * (float)(i % 5u);
+        }
+        if (level == WIMSY_LEVEL_GAME) {
+            // Which texel of its drawing's texture the fragment program reads (WimsyLookTexel).
+            instance->tint[3] = (float)WimsyInstanceVariant(level, i);
         }
     }
     return end - first;
@@ -696,6 +710,8 @@ uint32_t WimsyWorldOf(uint32_t level, WimsyWorldVertex *vertices, uint32_t *vert
         }
         draws[draw].count = count - draws[draw].first;
         draws[draw++].material = WIMSY_MATERIAL_FLAT;
+    }
+    if (WimsyLevelHeavy(level)) {
         // The two walls, one along each edge of the floor, facing the lane.
         static const uint8_t WALL_COLOUR[3] = { 56, 60, 72 };
         draws[draw].first = count;
@@ -791,7 +807,7 @@ void WimsyGrassAsk(uint32_t density) {
 }
 
 uint32_t WimsyGrassOf(uint32_t level) {
-    if (level < 3u || level >= WIMSY_LEVELS) {
+    if (!WimsyLevelHeavy(level)) {
         return 0;
     }
     return grass_asked < WIMSY_GRASS_DENSITIES ? grass_asked : level;
@@ -832,7 +848,7 @@ void WimsySmokeAsk(uint32_t density) {
 }
 
 uint32_t WimsySmokeOf(uint32_t level) {
-    if (level < 3u || level >= WIMSY_LEVELS) {
+    if (!WimsyLevelHeavy(level)) {
         return 0;
     }
     return smoke_asked < WIMSY_SMOKE_DENSITIES ? smoke_asked : level - 1u;
@@ -950,6 +966,20 @@ void WimsyTexel(WimsyTexture texture, uint32_t level, uint32_t x, uint32_t y, ui
     for (uint32_t k = 0; k < 3u; ++k) {
         out[k] = (uint8_t)((STONE[stone & 3u][k] * (5u - level) + 110u * level + 2u) / 5u);
     }
+}
+
+uint32_t WimsyInstanceCount(uint32_t level) {
+    return level == 1u                 ? 1u
+           : level == 2u               ? SCENE_MODELS
+           : WimsyLevelHeavy(level)    ? SCENE_MODELS + CROWD_MODELS
+           : level == WIMSY_LEVEL_GAME ? SCENE_MODELS + GAME_CROWD_MODELS
+                                       : 0u;
+}
+
+void WimsyLookTexel(uint32_t texture, uint32_t x, uint32_t y, uint8_t out[4]) {
+    const uint8_t value = x == texture && y == 0u ? 255u : 0u;
+    out[0] = out[1] = out[2] = value;
+    out[3] = 255u;
 }
 
 uint32_t WimsyInstancesFrom(uint32_t level, uint32_t frame, uint32_t frames, uint32_t first,

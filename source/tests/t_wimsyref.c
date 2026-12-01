@@ -13,6 +13,7 @@
 #include "../report.h"
 #include "../wimsymesh.h"
 #include "../wimsyref.h"
+#include "../wimsyrun.h"
 #include "tests.h"
 
 // The Wimsy levels' reference against answers worked out by hand, and its judge against machines
@@ -1049,6 +1050,101 @@ static void CheckScreens(void) {
            &t);
 }
 
+static void CheckGameFrame(void) {
+    Tally t = { 0, NULL };
+    Expect(&t, !WimsyLevelHeavy(0u) && !WimsyLevelHeavy(2u) && WimsyLevelHeavy(3u) &&
+                   WimsyLevelHeavy(4u) && !WimsyLevelHeavy(WIMSY_LEVEL_GAME) &&
+                   !WimsyLevelHeavy(WIMSY_LEVELS),
+           "levels 3 and 4 are the heavy ones, the game level not");
+    Expect(&t, WimsyInstanceCount(0u) == 0u && WimsyInstanceCount(1u) == 1u &&
+                   WimsyInstanceCount(2u) == 7u && WimsyInstanceCount(3u) == 167u &&
+                   WimsyInstanceCount(4u) == 167u && WimsyInstanceCount(5u) == 391u &&
+                   WimsyInstanceCount(WIMSY_LEVELS) == 0u,
+           "how many models each level draws");
+    static WimsyInstance models[WIMSY_INSTANCES_MAX], heavy[WIMSY_INSTANCES_MAX];
+    Expect(&t, WimsyInstancesOf(5u, 0u, 600u, models) == 391u, "391 models at the game level");
+    // Level 2's camera, so its view, and the crowd's rows three and three quarter units apart:
+    // the first member 6 left of the lane and 3 down it, the ninth a row further, 6.75 down.
+    float view[16], scene_view[16];
+    WimsyViewOf(5u, 0u, 600u, view);
+    WimsyViewOf(2u, 0u, 600u, scene_view);
+    Expect(&t, memcmp(view, scene_view, sizeof(view)) == 0, "the game level's camera is level 2's");
+    static const float PLACE[3][2] = { { -6.0f, -3.0f }, { 15.0f, -3.0f }, { -6.0f, -6.75f } };
+    static const uint32_t MEMBER[3] = { 7u, 14u, 15u };
+    for (uint32_t i = 0; i < 3u; ++i) {
+        const float w =
+            view[3] * PLACE[i][0] + view[7] * 1.125f + view[11] * PLACE[i][1] + view[15];
+        Expect(&t, fabsf(models[MEMBER[i]].to_clip[15] - w) < 1.7f,
+               "a member of the crowd's place");
+    }
+    // The last row 47 rows down, 179.25 units, still on the floor, which ends 202 down.
+    const float far_w = view[3] * 15.0f + view[7] * 1.125f + view[11] * -179.25f + view[15];
+    Expect(&t, fabsf(models[390].to_clip[15] - far_w) < 1.7f, "the last member's place");
+    bool seen = true, drawing = true;
+    for (uint32_t i = 0; i < 391u; ++i) {
+        seen = seen && models[i].to_clip[15] > 2.0f && models[i].to_clip[15] < 1000.0f;
+        drawing = drawing && models[i].tint[3] == (float)WimsyInstanceVariant(5u, i) &&
+                  WimsyInstanceVariant(5u, i) < WIMSY_MESH_VARIANTS;
+    }
+    Expect(&t, seen, "every model between the near and the far distance on frame 0");
+    Expect(&t, drawing, "each model's last word is its drawing, the texel its program reads");
+    (void)WimsyInstancesOf(3u, 0u, 600u, heavy);
+    Expect(&t, heavy[100].tint[3] == 1.0f && models[0].tint[3] == 0.0f &&
+                   models[7].tint[0] == heavy[7].tint[0],
+           "the heavy levels' last word stays 1; the crowd's shades are the heavy levels'");
+    // Level 2's world and the hills, no walls of screens; no grass and no smoke.
+    static WimsyWorldVertex vertices[WIMSY_WORLD_VERTICES_MAX];
+    static WimsyWorldVertex scene_vertices[WIMSY_WORLD_VERTICES_MAX];
+    WimsyWorldDraw draws[WIMSY_WORLD_DRAWS_MAX], scene_draws[WIMSY_WORLD_DRAWS_MAX];
+    uint32_t count = 0, scene_count = 0;
+    const uint32_t made = WimsyWorldOf(5u, vertices, &count, draws);
+    (void)WimsyWorldOf(2u, scene_vertices, &scene_count, scene_draws);
+    Expect(&t, made == 5u && count == scene_count + WIMSY_HILL_VERTICES &&
+                   memcmp(vertices, scene_vertices, scene_count * sizeof(vertices[0])) == 0 &&
+                   draws[4].material == WIMSY_MATERIAL_FLAT &&
+                   draws[4].count == WIMSY_HILL_VERTICES && draws[4].first == scene_count,
+           "level 2's four draws, then the hills");
+    Expect(&t, WimsyGrassOf(5u) == 0u && WimsySmokeOf(5u) == 0u &&
+                   WimsyFloorTexture(5u) == WIMSY_TEXTURE_FLOOR && WimsyGrassOf(3u) == 3u,
+           "no grass and no smoke, and level 2's floor");
+    // A drawing's texture: white at its own texel, black everywhere else.
+    uint8_t texel[4], other[4], below[4];
+    WimsyLookTexel(2u, 2u, 0u, texel);
+    WimsyLookTexel(2u, 1u, 0u, other);
+    WimsyLookTexel(2u, 2u, 1u, below);
+    Expect(&t, texel[0] == 255u && texel[1] == 255u && texel[2] == 255u && texel[3] == 255u &&
+                   other[0] == 0u && other[2] == 0u && other[3] == 255u && below[1] == 0u,
+           "a drawing's texture is white at its texel and black elsewhere");
+    // Drawn as asked it passes, first frame and last; its uniform buffers a frame late it does not.
+    WimsyMachine machine = WimsyMachineRight(5u);
+    WimsyVerdict verdict = Verdict(5u, 0u, 600u, &machine);
+    Expect(&t, WimsyVerdictPasses(&verdict) && verdict.held > 500000u, "the first frame as asked");
+    verdict = Verdict(5u, 599u, 600u, &machine);
+    Expect(&t, WimsyVerdictPasses(&verdict) && verdict.held > 500000u, "the last frame as asked");
+    machine.frames_late = 1u;
+    verdict = Verdict(5u, 300u, 600u, &machine);
+    Expect(&t, !WimsyVerdictPasses(&verdict) && verdict.wrong > 500u, "a frame late is refused");
+    // Its cases, named as every level's are, the same on each frontend that draws it.
+    static WimsyCases cases;
+    WimsyCasesOf(&cases, 5u, 600u);
+    Expect(&t, strcmp(cases.bring_up, "level 5, a game's frame: a graphics device and a way to the "
+                                      "display come up") == 0 &&
+                   strcmp(cases.frames_name, "level 5: 600 frames are drawn and presented") == 0 &&
+                   cases.judged_count == 5u &&
+                   strcmp(cases.judged_names[4], "level 5, frame 599 of 600 is what the processor "
+                                                 "works out") == 0 &&
+                   strcmp(cases.times[0],
+                          "level 5, 600 frames, present to present: the mean") == 0 &&
+                   strcmp(cases.times[8], "level 5, 600 frames, the render thread's recording and "
+                                          "submitting: the 99th percentile") == 0 &&
+                   WimsyJudgedIndex(&cases, 299u) == 2u &&
+                   WimsyJudgedIndex(&cases, 300u) == WIMSY_JUDGED,
+           "the level's cases, its judged frames and its nine timed cases");
+    Report("wimsy: the game level's crowd, its world, its drawings' textures, and the machine that "
+           "draws it as asked",
+           &t);
+}
+
 static void CheckSaid(void) {
     Tally t = { 0, NULL };
     char said[400];
@@ -1087,6 +1183,7 @@ static void CheckSaid(void) {
                    strcmp(WimsyLevelName(2u), "a scene near and far") == 0 &&
                    strcmp(WimsyLevelName(3u), "a heavy frame") == 0 &&
                    strcmp(WimsyLevelName(4u), "a heavy frame of 8K") == 0 &&
+                   strcmp(WimsyLevelName(5u), "a game's frame") == 0 &&
                    strcmp(WimsyLevelName(WIMSY_LEVELS), "no level") == 0,
            "the levels' names");
     Report("wimsy: what a line says of a verdict", &t);
@@ -1107,5 +1204,6 @@ void RunReferenceWimsy(void) {
     CheckLand();
     CheckSmoke();
     CheckScreens();
+    CheckGameFrame();
     CheckSaid();
 }

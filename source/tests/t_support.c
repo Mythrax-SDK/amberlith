@@ -1981,7 +1981,7 @@ _Static_assert(JOURNAL_LINE_MAX >= sizeof("run   \t\n") + JOURNAL_SUITE_MAX + JO
                                        JOURNAL_MODE_MAX,
                "a run record with every field at its widest fits a journal line");
 
-_Static_assert(WIMSY_LEVELS == 5u, "the widest mode below names every level there is");
+_Static_assert(WIMSY_LEVELS == 6u, "the widest mode below names every level there is");
 
 /// The widest mode a file can ask for, every word on and `frames=` at its widest: its key is whole
 /// in MODE_KEY_MAX, the run and chosen records hold it, and a launch after a crash goes on with
@@ -1989,7 +1989,7 @@ _Static_assert(WIMSY_LEVELS == 5u, "the widest mode below names every level ther
 static void CheckWidestMode(void) {
     static const char WIDEST[] = "quick all audio cpu demo display fatal frames=36000 framework fs "
                                  "game graphics hang hooks images jni kernel level=1 level=2 "
-                                 "level=0 level=4 level=3 libc listen "
+                                 "level=0 level=4 level=5 level=3 libc listen "
                                  "machine=scarletnx-android@12345678901234567890123456789012 "
                                  "music net "
                                  "notime nvn pace pad retry service skip=abcdefghijklmnop "
@@ -1997,7 +1997,7 @@ static void CheckWidestMode(void) {
                                  "skip=defghijklmnopqrs stress unban video vram=1048576";
     static const char KEY[] = "all audio cpu demo display fatal frames=36000 framework fs game "
                               "graphics hang hooks images jni kernel level=0 level=1 level=2 "
-                              "level=3 level=4 libc listen "
+                              "level=3 level=4 level=5 libc listen "
                               "machine=scarletnx-android@12345678901234567890123456789012 "
                               "music net "
                               "notime nvn pace pad retry service skip=abcdefghijklmnop "

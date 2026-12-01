@@ -194,7 +194,7 @@ The scene above is one small frame, the same on every run. The `wimsy` suite dra
 ScarletNX's mascot, as a game draws a character, from the lightest frame a game makes upwards, a
 level a scene. A level runs when a word names it, `level=<n>`, one word a level
 ([the mode file](../ModeFile.md)); none runs without one, and `frames=<n>` is theirs as it is the
-scene's. Five levels:
+scene's. Six levels:
 
 | level | a frame |
 |---|---|
@@ -203,6 +203,7 @@ scene's. Five levels:
 | 2, a scene near and far | seven of her down a floor 204 units long, the camera backing away and up from 6 units to 36 from the nearest: the floor, 204 quads through a 2048 by 2048 texture of paving stones with its twelve levels of detail, a level between two weighed; a lane down its middle through a 1024 by 1024 texture whose eleven levels are each one colour; two walls 40 units down, a sign 5/256 of a unit in front of each, drawn before its wall on the left and after it on the right; and four marks painted in the floor's own plane, brought in front of it by a depth bias. Eleven draws |
 | 3, a heavy frame | level 2's scene with a crowd of 160 more of her, twenty rows of eight either side of the lane, each one of her five drawings and up to a unit aside and three along from its place, both by one fixed seed, so every run draws the same crowd, each her own shade, and every model drawn as a game draws a character of several materials, a draw a part with its material's fragment program, one of four that give the same light, and its uniform buffer bound again: 1,509 draws a frame, 280,560 triangles of hers, 167 uniform buffers the main thread rewrites. Past the floor's edges, hills: a field of heights from one seed, eight columns of six units either side, rising to 24 units, 1,088 triangles each one colour, grass low, then dry grass, rock and snow, in a light worked into the colour in whole numbers. On the floor beside the lane, a field of grass from another seed, 65,536 blades, one draw of three vertices and an instance a blade, its foot, height, lean and green in a buffer stepped an instance; the vertex program sways each tip in a wind that is the frame's number, a sway every 96 frames, so a frame's grass is the same on every machine. Last, smoke: 256 puffs from a third seed, 50 to 90 units down the floor, each a square that faces the camera and thins from its middle to nothing at its rim, rising and drifting by the frame's number, blended over the frame in the buffer's order behind what is nearer, one draw of an instance a puff whose buffer the main thread rewrites every frame. The floor's texture is ASTC in blocks of 8 by 8, 4096 texels a side, thirteen levels. Before the scene, 128 dispatches of a compute program, each storing one level of one of sixteen 128 by 128 textures through a view of that level alone, and 176 passes, sixteen chains of eleven 64 by 64 targets, each target drawn with the one before it and given a square the main thread moves every frame. All of them are shown in the scene, on two walls along the floor's edges, a screen a draw sampled texel by texel: on the left wall every level of every compute texture, on the right every chain's last target and the frame's two loads, all of them this frame's, each with a plaque under it that says which it is. A load is a 512 by 512 ASTC texture no frame before had, written whole by a worker thread straight into the memory the graphics unit samples, 64 KiB each, 7.7 MiB a second at 60 frames. Four worker threads share the frame with the main thread: two write a load each, two the 167 uniform buffers, half each; the frame is handed to the render thread when all four are done. And the render thread reads back, every frame, a texel the compute program stored, and on the five judged frames every texel of every level and of every chain's last target, held bit for bit to what the processor works out: a wall only shows them. The frame goes to the queue in 41 submissions, one a compute texture, one a chain, one every twenty models and the last, as a game's does |
 | 4, a heavy frame of 8K | level 3 with the floor's texture 8192 texels a side, fourteen levels, 22 MiB of blocks, and the grass and the smoke four times as thick, 262,144 blades and 1,024 puffs |
+| 5, a game's frame | the frame a game's renderer hands its runtime: level 2's scene and level 3's hills, with a crowd of 384 more of her in 48 rows of eight 3.75 units apart down the whole floor, each one of her five drawings and a little off its place by level 3's seed, 391 models drawn part by part, 3,519 draws of her and 3,525 draws a frame in all, grouped by material as a renderer sorts them: each of the four material programs bound once, then for each part of each model of that material its drawing's vertices, its uniform buffer and its drawing's texture bound again and the draw. Every buffer and texture lives for the run: the vertices, the indices, the world, the five drawings' textures (8 by 8, each white at the texel its drawing's number names and black elsewhere, so a model drawn with another drawing's texture, or another texture of the frame, is black or another colour) and the descriptors, one set for the run. The 391 uniform buffers and the view stay at one address for the run and are rewritten by the main thread every frame, once the graphics unit is done with the frame before; the main thread works the frame out while the render thread draws the one before, and only the copy waits. The whole frame goes to the queue in one submission. No compute work, no small targets, no loads, no grass, no smoke: the graphics unit's part is light, so the render thread's wait for it is mostly a runtime's own work on each draw |
 
 **The model** is `source/wimsymesh.c`, which `tools/wimsy-mesh.py` makes from her drawing,
 `static/wimsy.svg`: each of its five leaves a slab with a white bevel where the drawing strokes
@@ -328,6 +329,14 @@ the processor reading memory the graphics unit wrote, once the queue stands idle
 maps, light probes and blur chains cost it: a dispatch and a pass each a submission's worth of
 state, and memory the graphics unit wrote read through another view in the same frame.
 
+**The game level** is there for what a runtime pays a draw. Levels 3 and 4 hand a frame to the queue
+in 41 submissions, and every worker's write of a frame lands between them, so a runtime that keeps a
+draw's bindings until the next submission or the next write of the processor's finds them stale at
+almost every draw: their frames measure the graphics unit and the submissions more than the draws. A
+game's frame is one submission, its buffers and textures made once, and its processor's writes of a
+frame all before that submission; that is the frame the game level hands over, and its third note
+says what each draw cost the render thread's recording and its wait.
+
 **What is timed** is what the scene times: nine cases a level, named with it
 (`level 1, 600 frames, present to present: the mean`), and three notes. After the last level, one
 case more, as the scene's last: the demos' music made nothing while the levels ran. A judged frame's copy is
@@ -369,5 +378,9 @@ gives each of the 65,536 or 262,144 instances of one draw its own blade, as the 
 attribute does nine; and that a blend of a puff over the target lands within a code of the
 arithmetic's, a puff after a puff, as the blend suite holds one blend. The compute program reads its uniform block's
 vector by fixed components alone, and works in whole numbers up to the one division by 255, so
-neither a vector's component picked at run time nor a denormal is in it. ScarletNX f492ffb on a
-desktop card and on lavapipe is inside every range of the five levels.
+neither a vector's component picked at run time nor a denormal is in it. And of the game level: that
+a uniform buffer the processor rewrote in place, after the queue it was read in stood idle, is what
+the next frame's draws read there, the level two cache dropped at the frame's start as every level
+drops it; and that a fragment program's fetch of a texel of the texture bound at its draw is that
+texture's, whichever texture the draw before had bound. ScarletNX f492ffb on a desktop card and on
+lavapipe is inside every range of the first five levels.

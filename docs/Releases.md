@@ -77,7 +77,7 @@ the host build ran a case the catalogue does not give it or said another source,
 shows at once; the cases only a machine runs are counted again before each release, on the commit to be released:
 
 ```sh
-make run EMULATOR=/path/to/emulator TIMEOUT=3600 MODE="quick hooks all pad nvn demo music pace game stress level=0 level=1 level=2 level=3 level=4"
+make run EMULATOR=/path/to/emulator TIMEOUT=3600 MODE="quick hooks all pad nvn demo music pace game stress level=0 level=1 level=2 level=3 level=4 level=5"
 make -f host.mk host-run
 python3 tools/case-counts.py catalogue nro=<that run's report.jsonl> host=amberlith-host-report.jsonl
 python3 tools/case-counts.py write
