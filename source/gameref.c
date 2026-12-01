@@ -215,7 +215,8 @@ GameAudioNext GameAudioAfterStep(bool over, uint64_t played, uint64_t since_over
 }
 
 void GameTimesOf(GameTimes *out, uint32_t frames, const uint32_t *present_us,
-                 const uint32_t *main_us, const uint32_t *render_us, uint32_t *scratch) {
+                 const uint32_t *main_us, const uint32_t *render_us,
+                 const uint32_t *recording_us, uint32_t *scratch) {
     memset(out, 0, sizeof(*out));
     out->frames = frames;
     if (frames == 0u) {
@@ -227,6 +228,7 @@ void GameTimesOf(GameTimes *out, uint32_t frames, const uint32_t *present_us,
     GameFrameStatsOf(present_us, GAME_WARMUP_FRAMES, frames, scratch, &out->present);
     GameFrameStatsOf(main_us, GAME_WARMUP_FRAMES, frames, scratch, &out->main_part);
     GameFrameStatsOf(render_us, GAME_WARMUP_FRAMES, frames, scratch, &out->render_part);
+    GameFrameStatsOf(recording_us, GAME_WARMUP_FRAMES, frames, scratch, &out->recording);
 }
 
 uint32_t GameTimeCases(const GameTimes *times, uint32_t frames,
@@ -239,6 +241,8 @@ uint32_t GameTimeCases(const GameTimes *times, uint32_t frames,
         "the main thread's part: the 99th percentile",
         "the render thread's part, the graphics unit's in it: the mean",
         "the render thread's part, the graphics unit's in it: the 99th percentile",
+        "the render thread's recording and submitting: the mean",
+        "the render thread's recording and submitting: the 99th percentile",
     };
     const uint32_t count = times != NULL ? times->frames : frames;
     for (uint32_t i = 0; i < GAME_TIME_CASES; ++i) {
@@ -251,7 +255,7 @@ uint32_t GameTimeCases(const GameTimes *times, uint32_t frames,
     const uint32_t us[GAME_TIME_CASES] = {
         times->present.mean,     times->present.p99,      times->present.longest,
         times->main_part.mean,   times->main_part.p99,    times->render_part.mean,
-        times->render_part.p99,
+        times->render_part.p99,  times->recording.mean,   times->recording.p99,
     };
     for (uint32_t i = 0; i < GAME_TIME_CASES; ++i) {
         out[i].us = us[i];
@@ -344,6 +348,7 @@ size_t GameDescribePartsOf(char *out, size_t out_size, const char *scene,
         AppendMeasure(out, out_size, "the main thread's part", &times->main_part);
         AppendMeasure(out, out_size, "the render thread's part, the graphics unit's in it",
                       &times->render_part);
+        AppendMeasure(out, out_size, "of it, its recording and submitting", &times->recording);
     }
     return strlen(out);
 }
@@ -359,5 +364,110 @@ size_t GameDescribeWork(char *out, size_t out_size, const GameTimes *times) {
            (unsigned)threads->audio_steps, (unsigned)threads->audio_longest,
            (unsigned)threads->audio_late, (unsigned)threads->file_reads,
            (unsigned)threads->file_longest);
+    return strlen(out);
+}
+
+static void CountOf(GameCount *count, uint32_t value, bool first) {
+    count->least = first || value < count->least ? value : count->least;
+    count->most = first || value > count->most ? value : count->most;
+    count->total += value;
+}
+
+void GameWorkDoneOf(GameWorkDone *out, uint32_t frames, const GameFrameWork *work,
+                    uint32_t thread_result, const uint32_t *thread_us, const uint32_t *waited_us,
+                    const uint32_t *waited_counted_us, uint32_t *scratch) {
+    memset(out, 0, sizeof(*out));
+    out->thread_result = thread_result;
+    if (work == NULL || frames <= GAME_WARMUP_FRAMES) {
+        return;
+    }
+    out->frames = frames - GAME_WARMUP_FRAMES;
+    for (uint32_t k = GAME_WARMUP_FRAMES; k < frames; ++k) {
+        const bool first = k == GAME_WARMUP_FRAMES;
+        CountOf(&out->draws, work[k].draws, first);
+        CountOf(&out->dispatches, work[k].dispatches, first);
+        CountOf(&out->submissions, work[k].submissions, first);
+    }
+    if (thread_result != 0u || thread_us == NULL || waited_us == NULL ||
+        waited_counted_us == NULL) {
+        return;
+    }
+    GameFrameStatsOf(thread_us, GAME_WARMUP_FRAMES, frames, scratch, &out->thread);
+    for (uint32_t k = GAME_WARMUP_FRAMES; k < frames; ++k) {
+        out->waited += waited_us[k];
+        out->waited_counted += waited_counted_us[k];
+    }
+}
+
+bool GameThreadCounted(const GameWorkDone *done) {
+    return done != NULL && done->thread_result == 0u && done->frames != 0u &&
+           done->waited_counted * 2u < done->waited;
+}
+
+/// A count a frame: one number when every frame had the same, else the fewest, the most and the
+/// mean, then the thing counted, plural unless every frame had one.
+static void AppendCount(char *out, size_t out_size, const GameCount *count, uint32_t frames,
+                        const char *one, const char *many) {
+    if (count->least == count->most) {
+        Append(out, out_size, "%u %s", (unsigned)count->least, count->least == 1u ? one : many);
+        return;
+    }
+    Append(out, out_size, "%u to %u %s, %.1f a frame", (unsigned)count->least,
+           (unsigned)count->most, many, (double)count->total / (double)frames);
+}
+
+size_t GameDescribeWorkDoneOf(char *out, size_t out_size, const char *scene,
+                              const GameTimes *times, const GameWorkDone *done) {
+    if (out == NULL || out_size == 0u) {
+        return 0;
+    }
+    out[0] = '\0';
+    if (times == NULL || done == NULL || scene == NULL) {
+        return 0;
+    }
+    Append(out, out_size, "%s: what each frame put on the graphics unit", scene);
+    if (done->frames == 0u) {
+        Append(out, out_size, ", no frame past the warm-up to count");
+        return strlen(out);
+    }
+    Append(out, out_size, " past the warm-up: ");
+    AppendCount(out, out_size, &done->draws, done->frames, "draw", "draws");
+    Append(out, out_size, ", ");
+    AppendCount(out, out_size, &done->dispatches, done->frames, "dispatch", "dispatches");
+    Append(out, out_size, " and ");
+    AppendCount(out, out_size, &done->submissions, done->frames, "submission", "submissions");
+    const GameFrameStats *const render = &times->render_part;
+    const GameFrameStats *const recording = &times->recording;
+    if (done->draws.total != 0u && render->frames == done->frames &&
+        recording->frames == done->frames) {
+        // Both over the same frames as the draws: a part's whole time over all their draws.
+        const uint64_t waited =
+            render->total > recording->total ? render->total - recording->total : 0u;
+        Append(out, out_size,
+               "; %.0f ns a draw recording and submitting, %.0f ns a draw waiting for the "
+               "graphics unit after the last submission (the render thread's part less its "
+               "recording, mean %u us)",
+               (double)recording->total * 1000.0 / (double)done->draws.total,
+               (double)waited * 1000.0 / (double)done->draws.total,
+               (unsigned)((waited + done->frames / 2u) / done->frames));
+    }
+    if (done->thread_result != 0u) {
+        Append(out, out_size,
+               "; the kernel gave no count of the render thread's processor time: svcGetInfo "
+               "answered 0x%x",
+               (unsigned)done->thread_result);
+    } else if (!GameThreadCounted(done)) {
+        Append(out, out_size,
+               "; the kernel's count of the render thread's processor time moved %llu us over "
+               "the %llu us it waited for the graphics unit running nothing, so it is the "
+               "clock's and not the thread's, and is left out",
+               (unsigned long long)done->waited_counted, (unsigned long long)done->waited);
+    } else {
+        AppendMeasure(out, out_size,
+                      "the render thread's processor time over its part, by the kernel's count",
+                      &done->thread);
+        Append(out, out_size, ", %llu us of it over %llu us of waits for the graphics unit",
+               (unsigned long long)done->waited_counted, (unsigned long long)done->waited);
+    }
     return strlen(out);
 }

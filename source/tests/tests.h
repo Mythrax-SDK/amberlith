@@ -411,6 +411,11 @@ void GameSetDemo(const DemoRun *run);
 /// The browser's music for the scene: @p track streamed on its own renderer while @p wanted says
 /// so; MUSIC_TRACKS and NULL, none (every run from the mode file).
 void GameSetMusic(MusicTrack track, bool (*wanted)(void));
+/// The kernel's count of the calling thread's processor time on every core, in system ticks, into
+/// @p ticks (svcGetInfo's thread tick count, asked as 13.0.0 numbers it and then as the firmware
+/// before it does). Hands back nought when the kernel answered, else the result of the last ask,
+/// @p ticks then nought: what the game scene and the levels split a frame's render part by.
+uint32_t GameThreadTicks(uint64_t *ticks);
 
 /// The game family's levels: Wimsy, ScarletNX's mascot, drawn as a game draws a character, a
 /// level a scene, from sprites to her lit model and on to a game's heaviest frame; each level's

@@ -238,11 +238,20 @@ static DkGpuAddr fill_gpu[SLOTS];
 static GpuVertex *square_cpu[SLOTS];
 static DkGpuAddr square_gpu[SLOTS];
 
-// What the frames left: their times, and the judged ones' images.
+// What the frames left: their times, what each put on the graphics unit, the render thread's
+// processor time by the kernel's count, and the judged ones' images.
 static uint32_t frame_us[MODE_FRAMES_MAX];
 static uint32_t sorted_us[MODE_FRAMES_MAX];
 static uint32_t main_us[MODE_FRAMES_MAX];
 static uint32_t render_us[MODE_FRAMES_MAX];
+static uint32_t recording_us[MODE_FRAMES_MAX];
+static GameFrameWork frame_work[MODE_FRAMES_MAX];
+static uint32_t thread_us[MODE_FRAMES_MAX];
+static uint32_t waited_us[MODE_FRAMES_MAX];
+static uint32_t waited_counted_us[MODE_FRAMES_MAX];
+static uint32_t thread_result;
+/// What the frame being recorded has put on the graphics unit so far.
+static GameFrameWork doing;
 static uint32_t judged[WIMSY_JUDGED];
 static uint32_t judged_count;
 static uint8_t *kept[WIMSY_JUDGED];
@@ -480,6 +489,7 @@ static void RecordSprites(uint32_t slot) {
     GpuBindVertices(&gpu, &common_vs, &texture_fs, batch_gpu[slot],
                     BATCH_VERTICES * (uint32_t)sizeof(GpuVertex));
     dkCmdBufDraw(gpu.cmdbuf, DkPrimitive_Triangles, BATCH_VERTICES, 1, 0, 0);
+    ++doing.draws;
     BindBlend(false);
 }
 
@@ -489,6 +499,7 @@ static void RecordSprites(uint32_t slot) {
 static void SubmitPart(void) {
     dkQueueSubmitCommands(gpu.queue, dkCmdBufFinishList(gpu.cmdbuf));
     dkQueueFlush(gpu.queue);
+    ++doing.submissions;
 }
 
 /// A heavy frame's compute work: each level of each compute texture written by a dispatch of its
@@ -503,6 +514,7 @@ static void RecordFills(uint32_t slot) {
                                   DK_UNIFORM_BUF_ALIGNMENT);
         dkCmdBufBindImage(gpu.cmdbuf, DkStage_Compute, 0, dkMakeImageHandle(IMAGE_STORE + f));
         dkCmdBufDispatchCompute(gpu.cmdbuf, (side + 7u) / 8u, (side + 7u) / 8u, 1);
+        ++doing.dispatches;
         if (f % WIMSY_COMPUTE_LEVELS == WIMSY_COMPUTE_LEVELS - 1u) {
             SubmitPart();
         }
@@ -600,10 +612,12 @@ static void RecordChains(uint32_t slot) {
             GpuBindVertices(&gpu, &common_vs, &texture_fs, chain_quad,
                             6u * (uint32_t)sizeof(GpuVertex));
             dkCmdBufDraw(gpu.cmdbuf, DkPrimitive_Triangles, 6, 1, 0, 0);
+            ++doing.draws;
         }
         GpuBindVertices(&gpu, &common_vs, &flat_fs, square_gpu[slot],
                         SQUARES * 6u * (uint32_t)sizeof(GpuVertex));
         dkCmdBufDraw(gpu.cmdbuf, DkPrimitive_Triangles, 6, 1, s * 6u, 0);
+        ++doing.draws;
         if (s % WIMSY_CHAIN_STEPS == WIMSY_CHAIN_STEPS - 1u) {
             SubmitPart();
         }
@@ -653,6 +667,7 @@ static void RecordWorld(uint32_t slot) {
         dkCmdBufSetDepthBias(gpu.cmdbuf, biased ? WIMSY_MARK_BIAS_UNITS : 0.0f, 0.0f,
                              biased ? WIMSY_MARK_BIAS_SLOPE : 0.0f);
         dkCmdBufDraw(gpu.cmdbuf, DkPrimitive_Triangles, draw->count, 1, draw->first, 0);
+        ++doing.draws;
     }
     rasterizer.depthBiasEnableMask = 0u;
     dkCmdBufBindRasterizerState(gpu.cmdbuf, &rasterizer);
@@ -679,6 +694,7 @@ static void RecordWorld(uint32_t slot) {
         dkCmdBufBindUniformBuffer(gpu.cmdbuf, DkStage_Vertex, 0, view_gpu[slot],
                                   DK_UNIFORM_BUF_ALIGNMENT);
         dkCmdBufDraw(gpu.cmdbuf, DkPrimitive_Triangles, 3, blade_count, 0, 0);
+        ++doing.draws;
     }
     if (puff_count != 0u) {
         // The smoke, last: blended over the frame in the order the buffer has it, behind what
@@ -712,6 +728,7 @@ static void RecordWorld(uint32_t slot) {
         dkCmdBufBindUniformBuffer(gpu.cmdbuf, DkStage_Vertex, 0, view_gpu[slot],
                                   DK_UNIFORM_BUF_ALIGNMENT);
         dkCmdBufDraw(gpu.cmdbuf, DkPrimitive_Triangles, 6, puff_count, 0, 0);
+        ++doing.draws;
         BindBlend(false);
         depth.depthWriteEnable = 1;
         dkCmdBufBindDepthStencilState(gpu.cmdbuf, &depth);
@@ -772,6 +789,7 @@ static void RecordModels(uint32_t slot) {
         if (level < 3u) {
             dkCmdBufBindUniformBuffer(gpu.cmdbuf, DkStage_Vertex, 0, block, INSTANCE_STRIDE);
             dkCmdBufDrawIndexed(gpu.cmdbuf, DkPrimitive_Triangles, WIMSY_MESH_INDICES, 1, 0, 0, 0);
+            ++doing.draws;
             continue;
         }
         // A heavy frame draws her as a game draws a character of several materials: a draw a
@@ -786,6 +804,7 @@ static void RecordModels(uint32_t slot) {
             dkCmdBufDrawIndexed(gpu.cmdbuf, DkPrimitive_Triangles,
                                 WIMSY_MESH_PART[part].index_count, 1,
                                 WIMSY_MESH_PART[part].first_index, 0, 0);
+            ++doing.draws;
         }
         if (i % 20u == 19u) {
             SubmitPart();
@@ -817,6 +836,38 @@ static uint32_t JudgedAt(uint32_t k) {
     return WIMSY_JUDGED;
 }
 
+/// The kernel's count of the render thread's processor time, in system ticks; the first answer
+/// that was not a count is kept for the note, and stands for every frame's.
+static uint64_t ThreadNow(void) {
+    uint64_t ticks = 0;
+    const uint32_t result = GameThreadTicks(&ticks);
+    if (result != 0u && thread_result == 0u) {
+        thread_result = result;
+    }
+    return ticks;
+}
+
+/// The frame's last list handed to the queue and waited for, its parts timed: from @p began, the
+/// image in hand, to the flush is its recording, and from there to the queue standing idle its
+/// wait for the graphics unit, each also by the kernel's count of the thread's time from
+/// @p thread_began. Hands back the whole of it, the render thread's part.
+static uint64_t SubmitFrame(uint32_t k, uint64_t began, uint64_t thread_began) {
+    GpuSubmitNoWait(&gpu);
+    ++doing.submissions;
+    const uint64_t flushed = armGetSystemTick();
+    const uint64_t thread_flushed = ThreadNow();
+    GpuDrainQueue(&gpu);
+    const uint64_t idle = armGetSystemTick();
+    const uint64_t thread_idle = ThreadNow();
+    recording_us[k] = Microseconds(flushed - began);
+    waited_us[k] = Microseconds(idle - flushed);
+    thread_us[k] = thread_idle > thread_began ? Microseconds(thread_idle - thread_began) : 0u;
+    waited_counted_us[k] =
+        thread_idle > thread_flushed ? Microseconds(thread_idle - thread_flushed) : 0u;
+    frame_work[k] = doing;
+    return idle - began;
+}
+
 /// Records, submits and presents frame @p k from @p slot, and keeps its image when it is one the
 /// judge wants. Hands back the render thread's part of the frame's work: from the image in hand
 /// to the queue standing idle after the frame's submit, so the graphics unit's work is in it and
@@ -826,6 +877,8 @@ static uint64_t DrawFrame(uint32_t k, uint32_t slot) {
     frame_judged = level >= 3u && JudgedAt(k) < WIMSY_JUDGED;
     const int image = on_screen ? 0 : dkQueueAcquireImage(gpu.queue, swapchain);
     const uint64_t began = armGetSystemTick();
+    const uint64_t thread_began = ThreadNow();
+    memset(&doing, 0, sizeof(doing));
     GpuBeginPass(&gpu);
     // The processor rewrote this slot after the graphics unit last read it, through memory the
     // unit caches in its level two cache: what the previous frame left there is dropped. The
@@ -848,8 +901,7 @@ static uint64_t DrawFrame(uint32_t k, uint32_t slot) {
     if (on_screen) {
         // Through the program's screen: the target read back and composed by the processor,
         // the judged frames kept from the same copy.
-        GpuSubmit(&gpu);
-        const uint64_t worked = armGetSystemTick() - began;
+        const uint64_t worked = SubmitFrame(k, began, thread_began);
         const uint8_t *const pixels = GpuReadBack(&gpu);
         if (pixels == NULL) {
             return worked;
@@ -872,8 +924,8 @@ static uint64_t DrawFrame(uint32_t k, uint32_t slot) {
     dkCmdBufBindTexture(gpu.cmdbuf, DkStage_Fragment, 0, dkMakeTextureHandle(1, 0));
     GpuBindVertices(&gpu, &common_vs, &texture_fs, shown_quad, 6u * (uint32_t)sizeof(GpuVertex));
     dkCmdBufDraw(gpu.cmdbuf, DkPrimitive_Triangles, 6, 1, 0, 0);
-    GpuSubmit(&gpu);
-    const uint64_t worked = armGetSystemTick() - began;
+    ++doing.draws;
+    const uint64_t worked = SubmitFrame(k, began, thread_began);
     // Presented whatever the submit came to: an image taken and never queued back would leave
     // the swapchain one short for the destroy that follows a fault.
     dkQueuePresentImage(gpu.queue, swapchain, image);
@@ -1364,6 +1416,13 @@ static void Finish(Thread *thread) {
 /// with the reason when the thread did not start, and then no frame ran.
 static bool RunFrames(char *why, size_t why_size) {
     memset(&render, 0, sizeof(render));
+    // A frame the render thread never draws leaves no counts and no parts, not a level before's.
+    memset(recording_us, 0, sizeof(recording_us));
+    memset(frame_work, 0, sizeof(frame_work));
+    memset(thread_us, 0, sizeof(thread_us));
+    memset(waited_us, 0, sizeof(waited_us));
+    memset(waited_counted_us, 0, sizeof(waited_counted_us));
+    thread_result = 0u;
     semaphoreInit(&frame_go, 0);
     semaphoreInit(&slot_free, SLOTS);
     Result rc = threadCreate(&render_thread, RenderMain, NULL, NULL, STACK_SIZE, RENDER_PRIORITY,
@@ -1454,7 +1513,7 @@ static void NameTimes(void) {
 /// its number as their time, as the game scene's do.
 static void Times(void) {
     static GameTimes times;
-    GameTimesOf(&times, frames, frame_us, main_us, render_us, sorted_us);
+    GameTimesOf(&times, frames, frame_us, main_us, render_us, recording_us, sorted_us);
     // Present to present again without the judged frames: the copies the judge keeps come after
     // a judged frame's present, so they are in its time to the next present and no machine's
     // doing. The frames left keep their own numbers.
@@ -1495,6 +1554,11 @@ static void Times(void) {
     ReportNote("%s; the %u copies the judge keeps, each after its frame's present, took %u us at "
                "most, and those frames' present to present is left out",
                note, (unsigned)render.copied, (unsigned)render.copy_longest);
+    static GameWorkDone done;
+    GameWorkDoneOf(&done, frames, frame_work, thread_result, thread_us, waited_us,
+                   waited_counted_us, sorted_us);
+    GameDescribeWorkDoneOf(note, sizeof(note), scene, &times, &done);
+    ReportNote("%s", note);
 }
 
 /// One judged frame's case: the kept image held to the reference, its picture the judge's own.

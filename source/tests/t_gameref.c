@@ -361,13 +361,15 @@ static void CheckTimeCases(void) {
     static uint32_t present[4] = { 90000u, 16000u, 17000u, 18000u };
     static uint32_t main_part[4] = { 700u, 100u, 300u, 200u };
     static uint32_t render_part[4] = { 80000u, 1000u, 3000u, 2000u };
+    static uint32_t recording[4] = { 9000u, 400u, 600u, 500u };
     GameTimes times;
-    GameTimesOf(&times, 4u, present, main_part, render_part, scratch);
+    GameTimesOf(&times, 4u, present, main_part, render_part, recording, scratch);
     Expect(&t, times.frames == 4u && times.warmup_present == 90000u &&
                    times.warmup_main == 700u && times.warmup_render == 80000u &&
                    times.present.frames == 3u && times.present.mean == 17000u &&
                    times.present.longest == 18000u && times.present.longest_at == 3u &&
-                   times.main_part.mean == 200u && times.render_part.p99 == 3000u,
+                   times.main_part.mean == 200u && times.render_part.p99 == 3000u &&
+                   times.recording.mean == 500u && times.recording.longest_at == 2u,
            "the warm-up taken apart, each measure over the three frames past it");
     GameTimeCase cases[GAME_TIME_CASES];
     const uint32_t timed = GameTimeCases(&times, 4u, cases);
@@ -383,19 +385,21 @@ static void CheckTimeCases(void) {
         { "4 frames, the render thread's part, the graphics unit's in it: the mean", 2000u },
         { "4 frames, the render thread's part, the graphics unit's in it: the 99th percentile",
           3000u },
+        { "4 frames, the render thread's recording and submitting: the mean", 500u },
+        { "4 frames, the render thread's recording and submitting: the 99th percentile", 600u },
     };
     bool right = timed == 3u;
     for (uint32_t i = 0; i < GAME_TIME_CASES; ++i) {
         right = right && strcmp(cases[i].name, WANT[i].name) == 0 && cases[i].us == WANT[i].us;
     }
-    Expect(&t, right, "the seven cases' names and times");
+    Expect(&t, right, "the nine cases' names and times");
     const uint32_t named = GameTimeCases(NULL, 600u, cases);
     Expect(&t,
            named == 0u &&
                strcmp(cases[2].name, "600 frames, present to present: the longest") == 0 &&
                cases[2].us == 0u,
            "the names alone, for the cases a skipped scene lists");
-    GameTimesOf(&times, 1u, present, main_part, render_part, scratch);
+    GameTimesOf(&times, 1u, present, main_part, render_part, recording, scratch);
     Expect(&t, GameTimeCases(&times, 1u, cases) == 0u && times.warmup_present == 90000u,
            "one frame: the warm-up, and nothing past it to time");
     Report("game: the timed cases carry each measure past the warm-up, in order", &t);
@@ -426,6 +430,10 @@ static void CheckNote(void) {
     g.render_part.p99 = 1800u;
     g.render_part.longest = 2500u;
     g.render_part.longest_at = 6u;
+    g.recording.mean = 300u;
+    g.recording.p99 = 450u;
+    g.recording.longest = 700u;
+    g.recording.longest_at = 7u;
     const GameThreadTimes threads = { 2004u, 10200u, 1u, 600u, 1500u };
     g.threads = threads;
     char text[REPORT_NOTE_MAX + 1];
@@ -444,7 +452,9 @@ static void CheckNote(void) {
                   "game: past the warm-up; the main thread's part: mean 420 us, 99th percentile "
                   "610 us, longest 900 us at frame 5; the render thread's part, the graphics "
                   "unit's in it: mean 1100 us, 99th percentile 1800 us, longest 2500 us at "
-                  "frame 6; the audio thread waited for 2004 renderer frames, the longest wait "
+                  "frame 6; of it, its recording and submitting: mean 300 us, 99th percentile "
+                  "450 us, longest 700 us at frame 7; the audio thread waited for 2004 renderer "
+                  "frames, the longest wait "
                   "10200 us, 1 over 10000 us; the file thread made 600 reads of 64 KiB, the "
                   "longest 1500 us") == 0,
            text);
@@ -488,7 +498,7 @@ static void CheckNote(void) {
     widest.present.frames = MODE_FRAMES_MAX - 1u;
     widest.present.total = UINT64_MAX / 4u;
     widest.present.longest_at = widest.main_part.longest_at = MODE_FRAMES_MAX - 1u;
-    widest.render_part.longest_at = MODE_FRAMES_MAX - 1u;
+    widest.render_part.longest_at = widest.recording.longest_at = MODE_FRAMES_MAX - 1u;
     widest.present.hitches = MODE_FRAMES_MAX - 1u;
     for (uint32_t i = 0; i < GAME_HITCHES_LISTED; ++i) {
         widest.present.hitch_at[i] = MODE_FRAMES_MAX - 1u;
@@ -507,6 +517,98 @@ static void CheckNote(void) {
     Report("game: the timing notes say the warm-up, each measure and the hitches by number", &t);
 }
 
+static void CheckWorkDone(void) {
+    Tally t = { 0, NULL };
+    // Frame 0, the warm-up, with work no other frame has, which no count may see.
+    static const GameFrameWork WORK[4] = {
+        { 9u, 9u, 9u }, { 3530u, 0u, 1u }, { 3530u, 0u, 1u }, { 3530u, 0u, 1u }
+    };
+    static uint32_t thread_us[4] = { 90000u, 2400u, 2600u, 2500u };
+    static uint32_t waited_us[4] = { 50000u, 4000u, 4200u, 4100u };
+    static uint32_t counted_us[4] = { 50000u, 20u, 30u, 10u };
+    GameWorkDone done;
+    GameWorkDoneOf(&done, 4u, WORK, 0u, thread_us, waited_us, counted_us, scratch);
+    Expect(&t, done.frames == 3u && done.draws.least == 3530u && done.draws.most == 3530u &&
+                   done.draws.total == 3u * 3530u && done.dispatches.total == 0u &&
+                   done.submissions.least == 1u && done.thread.mean == 2500u &&
+                   done.thread.longest_at == 2u && done.waited == 12300u &&
+                   done.waited_counted == 60u && GameThreadCounted(&done),
+           "the counts and the kernel's count over the frames past the warm-up");
+
+    GameTimes times;
+    memset(&times, 0, sizeof(times));
+    times.frames = 4u;
+    times.render_part.frames = times.recording.frames = 3u;
+    times.recording.total = 3u * 2345u;
+    times.render_part.total = 3u * (2345u + 4100u);
+    char text[REPORT_NOTE_MAX + 1];
+    GameDescribeWorkDoneOf(text, sizeof(text), "wimsy: level 5, a game's frame", &times, &done);
+    Expect(&t,
+           strcmp(text,
+                  "wimsy: level 5, a game's frame: what each frame put on the graphics unit past "
+                  "the warm-up: 3530 draws, 0 dispatches and 1 submission; 664 ns a draw "
+                  "recording and submitting, 1161 ns a draw waiting for the graphics unit after "
+                  "the last submission (the render thread's part less its recording, mean 4100 "
+                  "us); the render thread's processor time over its part, by the kernel's count: "
+                  "mean 2500 us, 99th percentile 2600 us, longest 2600 us at frame 2, 60 us of it "
+                  "over 12300 us of waits for the graphics unit") == 0,
+           text);
+
+    // A kernel that counts the clock: the thread's count moved through every wait.
+    static uint32_t clock_us[4] = { 50000u, 4000u, 4200u, 4100u };
+    GameWorkDoneOf(&done, 4u, WORK, 0u, thread_us, waited_us, clock_us, scratch);
+    GameDescribeWorkDoneOf(text, sizeof(text), "game", &times, &done);
+    Expect(&t, !GameThreadCounted(&done) &&
+                   strstr(text, "; the kernel's count of the render thread's processor time moved "
+                                "12300 us over the 12300 us it waited for the graphics unit "
+                                "running nothing, so it is the clock's and not the thread's, and "
+                                "is left out") != NULL,
+           text);
+
+    // Counts that differ from frame to frame, and a kernel that would not answer.
+    static const GameFrameWork VARIED[4] = {
+        { 0u, 0u, 0u }, { 1509u, 128u, 41u }, { 1510u, 128u, 41u }, { 1512u, 128u, 42u }
+    };
+    GameWorkDoneOf(&done, 4u, VARIED, 0xF001u, NULL, NULL, NULL, scratch);
+    GameDescribeWorkDoneOf(text, sizeof(text), "game", &times, &done);
+    Expect(&t, strstr(text, "past the warm-up: 1509 to 1512 draws, 1510.3 a frame, 128 dispatches "
+                            "and 41 to 42 submissions, 41.3 a frame; ") != NULL &&
+                   strstr(text, "; the kernel gave no count of the render thread's processor "
+                                "time: svcGetInfo answered 0xf001") != NULL &&
+                   !GameThreadCounted(&done),
+           text);
+
+    GameWorkDoneOf(&done, 1u, VARIED, 0u, thread_us, waited_us, counted_us, scratch);
+    GameDescribeWorkDoneOf(text, sizeof(text), "game", &times, &done);
+    Expect(&t, strcmp(text, "game: what each frame put on the graphics unit, no frame past the "
+                            "warm-up to count") == 0,
+           text);
+
+    // Every number at its widest still fits a note whole.
+    GameWorkDone widest;
+    memset(&widest, 0xFF, sizeof(widest));
+    widest.thread_result = 0u;
+    widest.frames = MODE_FRAMES_MAX - 1u;
+    widest.draws.least = 0u;
+    widest.dispatches.least = 0u;
+    widest.submissions.least = 0u;
+    widest.waited = UINT64_MAX / 4u;
+    widest.waited_counted = 1u;
+    widest.thread.longest_at = MODE_FRAMES_MAX - 1u;
+    GameTimes wide_times;
+    memset(&wide_times, 0xFF, sizeof(wide_times));
+    wide_times.render_part.frames = wide_times.recording.frames = MODE_FRAMES_MAX - 1u;
+    wide_times.recording.total = UINT64_MAX / 8u;
+    Expect(&t,
+           GameDescribeWorkDoneOf(text, sizeof(text),
+                                  "wimsy: level 5, a game's frame shaped as its draws are",
+                                  &wide_times, &widest) < REPORT_NOTE_MAX - 1u,
+           "the widest note fits a note");
+    Report("game: the work note says each frame's draws, dispatches and submissions, the time a "
+           "draw, and the thread's counted time",
+           &t);
+}
+
 void RunReferenceGame(void) {
     CheckWorld();
     CheckFill();
@@ -517,4 +619,5 @@ void RunReferenceGame(void) {
     CheckAudioLimit();
     CheckTimeCases();
     CheckNote();
+    CheckWorkDone();
 }

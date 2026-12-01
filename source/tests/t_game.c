@@ -174,6 +174,15 @@ static uint32_t sorted_us[MODE_FRAMES_MAX];
 // semaphore that hands the frame over, and the render thread's.
 static uint32_t main_us[MODE_FRAMES_MAX];
 static uint32_t render_us[MODE_FRAMES_MAX];
+// Of the render thread's part, its recording: from the image in hand to the frame's list handed
+// to the queue; what the frame put on the graphics unit; and the kernel's count of the thread's
+// time over its part and over the wait for the graphics unit in it.
+static uint32_t recording_us[MODE_FRAMES_MAX];
+static GameFrameWork frame_work[MODE_FRAMES_MAX];
+static uint32_t thread_us[MODE_FRAMES_MAX];
+static uint32_t waited_us[MODE_FRAMES_MAX];
+static uint32_t waited_counted_us[MODE_FRAMES_MAX];
+static uint32_t thread_result;
 static uint8_t wrong_pixels[GAME_IMAGE_BYTES];
 static uint8_t want_pixels[GAME_IMAGE_BYTES];
 static GameWorld world;
@@ -193,6 +202,29 @@ typedef struct {
     uint32_t wrong_at;
     uint32_t wrong_core;
 } CoreSeen;
+
+uint32_t GameThreadTicks(uint64_t *ticks) {
+    Result rc = svcGetInfo(ticks, InfoType_ThreadTickCount, CUR_THREAD_HANDLE, TickCountInfo_Total);
+    if (R_FAILED(rc)) {
+        rc = svcGetInfo(ticks, InfoType_ThreadTickCountDeprecated, CUR_THREAD_HANDLE,
+                        TickCountInfo_Total);
+    }
+    if (R_FAILED(rc)) {
+        *ticks = 0;
+        return (uint32_t)rc;
+    }
+    return 0u;
+}
+
+/// The kernel's count of the render thread's time, the first answer that was not a count kept.
+static uint64_t ThreadNow(void) {
+    uint64_t ticks = 0;
+    const uint32_t result = GameThreadTicks(&ticks);
+    if (result != 0u && thread_result == 0u) {
+        thread_result = result;
+    }
+    return ticks;
+}
 
 static void Look(CoreSeen *seen, uint32_t want, uint32_t at) {
     const uint32_t core = svcGetCurrentProcessorNumber();
@@ -337,6 +369,8 @@ static void BindDepth(bool test, bool write) {
 static uint64_t DrawFrame(uint32_t k, uint32_t slot) {
     const int image = on_screen ? 0 : dkQueueAcquireImage(gpu.queue, swapchain);
     const uint64_t began = armGetSystemTick();
+    const uint64_t thread_began = ThreadNow();
+    GameFrameWork doing = { 0u, 0u, 0u };
     GpuBeginPass(&gpu);
     // The processor rewrote this slot after the graphics unit last read it, through memory the
     // unit caches in its level two cache: what the previous frame left there is dropped. The
@@ -358,6 +392,7 @@ static uint64_t DrawFrame(uint32_t k, uint32_t slot) {
     GpuBindVertices(&gpu, &common_vs, &flat_fs, fill_gpu[slot],
                     FILL_VERTICES * (uint32_t)sizeof(GpuVertex));
     dkCmdBufDraw(gpu.cmdbuf, DkPrimitive_Triangles, FILL_VERTICES, 1, 0, 0);
+    ++doing.draws;
 
     BindDepth(false, false);
     dkCmdBufBindImageDescriptorSet(gpu.cmdbuf, image_set, 2);
@@ -365,6 +400,7 @@ static uint64_t DrawFrame(uint32_t k, uint32_t slot) {
     dkCmdBufBindTexture(gpu.cmdbuf, DkStage_Fragment, 0, dkMakeTextureHandle(0, 0));
     GpuBindVertices(&gpu, &common_vs, &texture_fs, texture_quad, 6u * (uint32_t)sizeof(GpuVertex));
     dkCmdBufDraw(gpu.cmdbuf, DkPrimitive_Triangles, 6, 1, 0, 0);
+    ++doing.draws;
 
     GpuBindPositions(&gpu, &position_vs, &ubo_fs, cells, CELL_VERTICES * 16u);
     dkCmdBufBindUniformBuffer(gpu.cmdbuf, DkStage_Fragment, 1, ubo_count,
@@ -374,6 +410,7 @@ static uint64_t DrawFrame(uint32_t k, uint32_t slot) {
                                   ubo_gpu[slot] + (DkGpuAddr)d * GAME_UBO_BYTES, GAME_UBO_BYTES);
         dkCmdBufDraw(gpu.cmdbuf, DkPrimitive_Triangles, 6, 1, d * 6u, 0);
     }
+    doing.draws += GAME_DRAWS;
 
     // The copy the judge reads, then the target drawn onto the image the display shows.
     dkCmdBufBarrier(gpu.cmdbuf, DkBarrier_Full, DkInvalidateFlags_Image);
@@ -389,9 +426,24 @@ static uint64_t DrawFrame(uint32_t k, uint32_t slot) {
         GpuBindVertices(&gpu, &common_vs, &texture_fs, compose_quad,
                         6u * (uint32_t)sizeof(GpuVertex));
         dkCmdBufDraw(gpu.cmdbuf, DkPrimitive_Triangles, 6, 1, 0, 0);
+        ++doing.draws;
     }
-    GpuSubmit(&gpu);
-    const uint64_t worked = armGetSystemTick() - began;
+    // The list handed to the queue, then the wait for the graphics unit: the render thread's
+    // part split where its recording ends, by the clock and by the kernel's count of its time.
+    GpuSubmitNoWait(&gpu);
+    ++doing.submissions;
+    const uint64_t flushed = armGetSystemTick();
+    const uint64_t thread_flushed = ThreadNow();
+    GpuDrainQueue(&gpu);
+    const uint64_t idle = armGetSystemTick();
+    const uint64_t thread_idle = ThreadNow();
+    const uint64_t worked = idle - began;
+    recording_us[k] = Microseconds(flushed - began);
+    waited_us[k] = Microseconds(idle - flushed);
+    thread_us[k] = thread_idle > thread_began ? Microseconds(thread_idle - thread_began) : 0u;
+    waited_counted_us[k] =
+        thread_idle > thread_flushed ? Microseconds(thread_idle - thread_flushed) : 0u;
+    frame_work[k] = doing;
     // Presented whatever the submit came to: an image taken and never queued back would leave
     // the swapchain one short for the destroy that follows a fault.
     if (!on_screen) {
@@ -772,6 +824,12 @@ static void Finish(Thread *thread) {
 /// False with the reason when a thread did not start, and then no frame ran.
 static bool RunFrames(char *why, size_t why_size) {
     memset(&render, 0, sizeof(render));
+    memset(recording_us, 0, sizeof(recording_us));
+    memset(frame_work, 0, sizeof(frame_work));
+    memset(thread_us, 0, sizeof(thread_us));
+    memset(waited_us, 0, sizeof(waited_us));
+    memset(waited_counted_us, 0, sizeof(waited_counted_us));
+    thread_result = 0u;
     memset(&sound, 0, sizeof(sound));
     memset(&reads, 0, sizeof(reads));
     memset(&asked, 0, sizeof(asked));
@@ -1040,7 +1098,7 @@ static GameTimeCase time_cases[GAME_TIME_CASES];
 /// are skipped saying so.
 static void Times(void) {
     static GameTimes times;
-    GameTimesOf(&times, frames, frame_us, main_us, render_us, sorted_us);
+    GameTimesOf(&times, frames, frame_us, main_us, render_us, recording_us, sorted_us);
     const GameThreadTimes threads = { sound.steps, sound.longest, sound.late, reads.reads,
                                       reads.longest };
     times.threads = threads;
@@ -1061,6 +1119,11 @@ static void Times(void) {
     GameDescribeFrames(note, sizeof(note), &times);
     ReportNote("%s", note);
     GameDescribeWork(note, sizeof(note), &times);
+    ReportNote("%s", note);
+    static GameWorkDone done;
+    GameWorkDoneOf(&done, frames, frame_work, thread_result, thread_us, waited_us,
+                   waited_counted_us, sorted_us);
+    GameDescribeWorkDoneOf(note, sizeof(note), "game", &times, &done);
     ReportNote("%s", note);
 }
 

@@ -742,6 +742,25 @@ void GpuSubmit(GpuContext *gpu) {
     SubmitAndDrain(gpu, "pass");
 }
 
+void GpuSubmitNoWait(GpuContext *gpu) {
+    if (gpu == NULL || !gpu->ready) {
+        return;
+    }
+    const uint64_t start = armGetSystemTick();
+    dkQueueSubmitCommands(gpu->queue, dkCmdBufFinishList(gpu->cmdbuf));
+    dkQueueFlush(gpu->queue);
+    PerfAddWork(armTicksToNs(armGetSystemTick() - start));
+}
+
+void GpuDrainQueue(GpuContext *gpu) {
+    if (gpu == NULL || !gpu->ready) {
+        return;
+    }
+    const uint64_t start = armGetSystemTick();
+    Drain(gpu, "pass");
+    PerfAddWork(armTicksToNs(armGetSystemTick() - start));
+}
+
 void GpuClear(GpuContext *gpu, float red, float green, float blue, float alpha) {
     if (gpu == NULL || !gpu->ready) {
         return;
