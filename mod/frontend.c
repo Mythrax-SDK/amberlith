@@ -27,6 +27,7 @@
 #include "runner.h"
 #include "screen.h"
 #include "tests/tests.h"
+#include "wimsy_nvn.h"
 #include "ui.h"
 #include "version.h"
 #include "wimsyref.h"
@@ -541,8 +542,8 @@ static void StepDone(const char *name) {
 // ---- the demos the mod does not run yet, listed as skipped
 //
 // Each one's first case, as the plain program names it, skipped with why: its frames are
-// deko3d's, and in a game's process the mod has only the game's NVN. The fractal zooms run
-// through it (fractal_nvn.c).
+// deko3d's, and in a game's process the mod has only the game's NVN. The fractal zooms and the
+// game family's game level run through it (fractal_nvn.c, wimsy_nvn.c).
 
 static const char *const NO_DEMO =
     "the demos draw through deko3d, which the mod has not: in a game's process it draws only "
@@ -557,17 +558,8 @@ static void SkipGameScene(void) {
                REPORT_REASON_UNAVAILABLE, NO_DEMO);
 }
 
-static void SkipWimsy(void) {
-    for (uint32_t level = 0; level < WIMSY_LEVELS; ++level) {
-        if ((levels & (1u << level)) == 0u) {
-            continue;
-        }
-        char name[96];
-        snprintf(name, sizeof(name),
-                 "level %u, %s: a graphics device and a way to the display come up",
-                 (unsigned)level, WimsyLevelName(level));
-        ReportSkip("wimsy", name, REPORT_REASON_UNAVAILABLE, NO_DEMO);
-    }
+static void RunWimsyStep(void) {
+    RunWimsyNvn(levels);
 }
 
 static void SkipFluidScene(const char *suite) {
@@ -595,7 +587,7 @@ static const RunnerStep STEPS[] = {
     { "support", RunSupportSteps, 0, false, false },
     { "nvn", RunInGame, MODE_FAMILY_NVN, false, true },
     { "game", SkipGameScene, MODE_FAMILY_GAME, false, false },
-    { "wimsy", SkipWimsy, MODE_FAMILY_GAME, false, false },
+    { "wimsy", RunWimsyStep, MODE_FAMILY_GAME, false, true },
     { "mandelbrot", RunMandelbrotNvn, MODE_FAMILY_DEMO, false, true },
     { "julia", RunJuliaNvn, MODE_FAMILY_DEMO, false, true },
     { "fluid", SkipFluid, MODE_FAMILY_DEMO, false, false },
