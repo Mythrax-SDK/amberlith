@@ -1160,6 +1160,47 @@ static void *Scratch(uint32_t size, uint32_t alignment, DkGpuAddr *address, cons
 
 #define STAGING_BYTES (16u * 1024u * 1024u)
 
+/// The uniform buffers a slot keeps for this level's models: none at the game level, whose models'
+/// are in the ring kept for the run, and one at least, so a slot's buffer has an address.
+static uint32_t SlotModels(void) {
+    const uint32_t models = level == WIMSY_LEVEL_GAME ? 0u : WimsyInstanceCount(level);
+    return models != 0u ? models : 1u;
+}
+
+// What BringUp carves from each level's scratch, each part rounded up to 256 bytes: every part's
+// alignment but the staging's divides 256, so the sums are never under what it takes, and a part
+// grown past its level's scratch stops the build instead of the level's run.
+#define SCRATCH_UP(bytes) (((uint32_t)(bytes) + 255u) & ~255u)
+#define SLOT_SCRATCH(models)                                                                       \
+    (SCRATCH_UP(BATCH_VERTICES * sizeof(GpuVertex)) + SCRATCH_UP((models) * INSTANCE_STRIDE) +     \
+     2u * SCRATCH_UP(DK_UNIFORM_BUF_ALIGNMENT) + SCRATCH_UP(FILLS * DK_UNIFORM_BUF_ALIGNMENT) +    \
+     SCRATCH_UP(SQUARES * 6u * sizeof(GpuVertex)) +                                                \
+     SCRATCH_UP(WIMSY_PUFFS_MAX * sizeof(WimsyPuff)) +                                             \
+     SCRATCH_UP(IMAGE_DESCRIPTORS * sizeof(DkImageDescriptor)) + SCRATCH_UP(SCREENS_BYTES))
+#define SHARED_SCRATCH(blades)                                                                     \
+    (2u * SCRATCH_UP(6u * sizeof(GpuVertex)) +                                                     \
+     SCRATCH_UP(WIMSY_WORLD_VERTICES_MAX * sizeof(GpuVertex)) + SCRATCH_UP(6u * sizeof(float)) +   \
+     SCRATCH_UP(12u * sizeof(float)) + SCRATCH_UP((blades) * sizeof(WimsyBlade)) +                 \
+     WIMSY_MESH_VARIANTS * SCRATCH_UP(WIMSY_MESH_VERTICES * sizeof(ModelVertex)) +                 \
+     SCRATCH_UP(WIMSY_MESH_INDICES * sizeof(uint16_t)) + SCRATCH_UP(DK_UNIFORM_BUF_ALIGNMENT) +    \
+     SCRATCH_UP(2u * sizeof(DkSamplerDescriptor)))
+#define RING_SCRATCH                                                                               \
+    (SCRATCH_UP(RING_MAX * PLACE_BYTES) + SCRATCH_UP(RING_MAX * DK_UNIFORM_BUF_ALIGNMENT))
+#define STAGING_SCRATCH (STAGING_BYTES + DK_MEMBLOCK_ALIGNMENT)
+#define LIGHT_DATA (4u * 1024u * 1024u)
+#define SCENE_DATA (24u * 1024u * 1024u)
+#define HEAVY_DATA (32u * 1024u * 1024u)
+_Static_assert(SLOTS * SLOT_SCRATCH(1u) + SHARED_SCRATCH(1u) <= LIGHT_DATA,
+               "levels 0 and 1, a model at most, no grass, ring or staging, fit their scratch");
+_Static_assert(SLOTS * SLOT_SCRATCH(WIMSY_INSTANCES_MAX) + SHARED_SCRATCH(1u) + RING_SCRATCH +
+                       STAGING_SCRATCH <=
+                   SCENE_DATA,
+               "level 2 and the game level, with the game level's ring, fit their scratch");
+_Static_assert(SLOTS * SLOT_SCRATCH(WIMSY_INSTANCES_MAX) + SHARED_SCRATCH(WIMSY_BLADES_MAX) +
+                       STAGING_SCRATCH <=
+                   HEAVY_DATA,
+               "a heavy level, with the densest grass, fits its scratch");
+
 /// Whether this level draws with @p texture: the lane's and its own floor's, from level 2.
 static bool LevelHas(WimsyTexture texture) {
     return level >= 2u && (texture == WIMSY_TEXTURE_LANE || texture == WimsyFloorTexture(level));
@@ -1222,7 +1263,7 @@ static bool BringUp(char *why, size_t why_size) {
     // as large as the floor's level nought.
     // A heavy level's grass too, a field's 262,144 blades of 20 bytes.
     const bool scene = level >= 2u;
-    spec.data_size = (Heavy() ? 32u : scene ? 24u : 4u) * 1024u * 1024u;
+    spec.data_size = Heavy() ? HEAVY_DATA : scene ? SCENE_DATA : LIGHT_DATA;
     // The presented images, the sprite, the two targets of four samples a higher level has, and
     // from level 2 the two textures with their levels.
     spec.image_size = (Heavy() ? 160u : scene ? 96u : 64u) * 1024u * 1024u;
@@ -1351,7 +1392,7 @@ static bool BringUp(char *why, size_t why_size) {
     for (uint32_t s = 0; s < SLOTS; ++s) {
         batch_cpu[s] = (GpuVertex *)Scratch(BATCH_VERTICES * (uint32_t)sizeof(GpuVertex), 256u,
                                             &batch_gpu[s], "the sprites", why, why_size);
-        instance_cpu[s] = (uint8_t *)Scratch(WIMSY_INSTANCES_MAX * INSTANCE_STRIDE,
+        instance_cpu[s] = (uint8_t *)Scratch(SlotModels() * INSTANCE_STRIDE,
                                              DK_UNIFORM_BUF_ALIGNMENT, &instance_gpu[s],
                                              "the uniform buffers", why, why_size);
         instance_count[s] = 0;
@@ -1405,11 +1446,16 @@ static bool BringUp(char *why, size_t why_size) {
     WimsyLight *const light = (WimsyLight *)Scratch(DK_UNIFORM_BUF_ALIGNMENT,
                                                     DK_UNIFORM_BUF_ALIGNMENT, &light_block,
                                                     "the light", why, why_size);
-    stable_cpu = (uint8_t *)Scratch(RING_MAX * PLACE_BYTES, DK_UNIFORM_BUF_ALIGNMENT, &stable_gpu,
-                                    "the uniform buffers kept for the run", why, why_size);
-    stable_view_cpu = (float *)Scratch(RING_MAX * DK_UNIFORM_BUF_ALIGNMENT,
-                                       DK_UNIFORM_BUF_ALIGNMENT, &stable_view_gpu,
-                                       "the view kept for the run", why, why_size);
+    stable_cpu = NULL;
+    stable_view_cpu = NULL;
+    if (level == WIMSY_LEVEL_GAME) {
+        stable_cpu = (uint8_t *)Scratch(RING_MAX * PLACE_BYTES, DK_UNIFORM_BUF_ALIGNMENT,
+                                        &stable_gpu, "the uniform buffers kept for the run", why,
+                                        why_size);
+        stable_view_cpu = (float *)Scratch(RING_MAX * DK_UNIFORM_BUF_ALIGNMENT,
+                                           DK_UNIFORM_BUF_ALIGNMENT, &stable_view_gpu,
+                                           "the view kept for the run", why, why_size);
+    }
     // The descriptors no frame changes, made once and copied into each slot's set.
     static DkImageDescriptor described[IMAGE_DESCRIPTORS];
     DkSamplerDescriptor *const sampler_descriptor = (DkSamplerDescriptor *)Scratch(
