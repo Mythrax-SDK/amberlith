@@ -30,16 +30,26 @@ extern "C" {
 /// model drawn part by part, a draw and a uniform buffer each, fifteen hundred draws a frame,
 /// between hills and among grass that each come from a seed of their own, over a floor whose
 /// texture is ASTC, 4096 texels a side. Level 4 is level 3 with that texture
-/// 8192 a side.
+/// 8192 a side. Level 5 is a game's frame as a game's renderer makes it: level 2's scene, its
+/// hills, and a crowd of three hundred and eighty four more of her, three and a half thousand
+/// draws over buffers and textures that live for the run, grouped by material, each model's
+/// uniform buffer rewritten every frame at the one address it has for the run, and the whole
+/// frame handed to the queue in one submission.
 ///
 /// A level's frame is not held to a hash: two machines that are both right differ in a shaded
 /// frame's last bits and in which way a sample on an edge falls. Each judged frame is held to
 /// bounds a pixel, worked out here (WimsyJudge).
 
-#define WIMSY_LEVELS 5u
+#define WIMSY_LEVELS 6u
+/// The level shaped like a game's frame.
+#define WIMSY_LEVEL_GAME 5u
 
 /// What a level is called on a line.
 const char *WimsyLevelName(uint32_t level);
+
+/// Whether @p level is one of the heavy ones, 3 and 4: compute work, chains of targets, loads,
+/// walls of screens, grass and smoke beside the crowd, and the walk for a camera.
+bool WimsyLevelHeavy(uint32_t level);
 
 /// The target every level draws into, as large as the console's own screen.
 #define WIMSY_WIDTH 1280u
@@ -93,7 +103,8 @@ void WimsySpritesImage(const WimsySprite *sprites, uint32_t count, const uint8_t
 /// Levels 1 and up. What a draw of the model reads from its uniform buffer, laid out as the
 /// shader's block is (std140): the transform from the model to clip space, column by column, the
 /// rows of the model's rotation, which turn a normal, and a colour every vertex's is multiplied
-/// by.
+/// by. Its last word, which no level's light reads, is 1 but at the game level, where it is which
+/// of her drawings the model is, the texel of its texture the fragment program reads.
 typedef struct {
     float to_clip[16];
     float turn[3][4];
@@ -107,10 +118,21 @@ typedef struct {
     float shade[4];
 } WimsyLight;
 
-#define WIMSY_INSTANCES_MAX 168u
+#define WIMSY_INSTANCES_MAX 392u
 
 /// The models frame @p frame of a run of @p frames draws at @p level, in order. Returns how many.
 uint32_t WimsyInstancesOf(uint32_t level, uint32_t frame, uint32_t frames, WimsyInstance *out);
+
+/// How many models every frame of @p level draws: 1 at level 1, the scene's seven at level 2, 167
+/// at the heavy levels, 391 at the game level.
+uint32_t WimsyInstanceCount(uint32_t level);
+
+/// The game level's textures of her drawings, one a drawing, WIMSY_LOOK_SIDE texels a side:
+/// texel (@p texture, 0) of texture @p texture is white and every other black. A model's fragment
+/// program reads the texel its drawing names, so the texture of another drawing, or any of the
+/// level's other textures, bound in its place draws the model black or another colour.
+#define WIMSY_LOOK_SIDE 8u
+void WimsyLookTexel(uint32_t texture, uint32_t x, uint32_t y, uint8_t out[4]);
 
 /// Which of her drawings (wimsymesh.h, WIMSY_MESH_VARIANT) model @p index of @p level is: the
 /// first for every model but the heavy levels' crowd, whose members are each one of them all, by
@@ -201,9 +223,10 @@ void WimsyViewFrom(const float eye[3], const float ahead[3], float to_clip[16]);
 
 /// The world of @p level, the same on every frame: its vertices, six a quad, into @p vertices
 /// with how many in @p vertex_count, and its draws, in order, into @p draws. Returns how many
-/// draws; none for a level with no world. A heavy level's fifth draw is its hills: a field of
-/// heights from one seed, worked out in whole numbers, rising from the floor's edge to 24 units,
-/// each triangle the colour of its height in a light baked into it. After them its two walls,
+/// draws; none for a level with no world. A heavy level's fifth draw is its hills, and the game
+/// level's fifth and last: a field of heights from one seed, worked out in whole numbers, rising
+/// from the floor's edge to 24 units, each triangle the colour of its height in a light baked
+/// into it. After them a heavy level's two walls,
 /// one along each edge of the floor, and on the walls its screens, a draw a screen: on the left
 /// every level of every compute texture, a texture every 3.25 units down the wall, on the right
 /// every chain's last target and the frame's two loads; last, unless the legend was taken away,

@@ -215,10 +215,10 @@ typedef enum {
 
 /// Room for every word ModeKey writes with all of them on, `frames=` and `vram=` at their widest,
 /// `machine=` with a name and a version as long as they may be, MODE_SKIPS_MAX `skip=` words at
-/// their longest, five `level=` words, `demo`, `music` and `pace`, 376 characters: the support
+/// their longest, six `level=` words, `demo`, `music` and `pace`, 384 characters: the support
 /// suite holds the widest to it, and the journal's fields are sized from it (journal.h,
 /// JOURNAL_MODE_MAX).
-#define MODE_KEY_MAX 384u
+#define MODE_KEY_MAX 392u
 
 /// How many `skip=<suite>` words a mode file may have, and the longest suite name one takes: every
 /// suite Amberlith has fits, the longest today twelve characters.

@@ -48,15 +48,16 @@ static const char *const SUITE = "wimsy";
 
 #define BATCH_VERTICES (WIMSY_SPRITES * 6u)
 // The image descriptors, in one set: the sprite, the judged target, the levels' textures, each
-// level of each compute texture to sample, each chain target, and each level of each compute
-// texture to store into.
+// level of each compute texture to sample, each chain target, each level of each compute texture
+// to store into, the frame's loads, the plaques, and the game level's textures of her drawings.
 #define IMAGE_TEXTURES 2u
 #define IMAGE_COMPUTE (IMAGE_TEXTURES + WIMSY_TEXTURES)
 #define IMAGE_CHAIN (IMAGE_COMPUTE + WIMSY_COMPUTE_TEXTURES * WIMSY_COMPUTE_LEVELS)
 #define IMAGE_STORE (IMAGE_CHAIN + WIMSY_CHAINS * WIMSY_CHAIN_STEPS)
 #define IMAGE_LOAD (IMAGE_STORE + WIMSY_COMPUTE_TEXTURES * WIMSY_COMPUTE_LEVELS)
 #define IMAGE_PLAQUES (IMAGE_LOAD + WIMSY_LOADS)
-#define IMAGE_DESCRIPTORS (IMAGE_PLAQUES + 1u)
+#define IMAGE_LOOK (IMAGE_PLAQUES + 1u)
+#define IMAGE_DESCRIPTORS (IMAGE_LOOK + WIMSY_MESH_VARIANTS)
 /// What a judged frame of a heavy level reads back whole: every level of every compute texture,
 /// a texture's 21,845 texels one after the other, then every chain's last target.
 #define COMPUTE_TEXELS \
@@ -167,6 +168,11 @@ static void SteerCamera(uint32_t k) {
 
 // The graphics device and everything a level's frames draw with, made before its first frame.
 static uint32_t level;
+
+/// Whether the level is a heavy one, with its compute work, chains, loads and workers.
+static bool Heavy(void) {
+    return WimsyLevelHeavy(level);
+}
 static GpuContext gpu;
 static DkShader common_vs;
 static DkShader texture_fs;
@@ -225,6 +231,19 @@ static DkGpuAddr shown_quad;
 static DkGpuAddr model_vertices[WIMSY_MESH_VARIANTS];
 static DkGpuAddr model_indices;
 static DkGpuAddr light_block;
+
+// The game level's: a texture of each of her drawings, the four material programs that read
+// them, and the models' uniform buffers and the view, each at one address for the whole run,
+// rewritten by the main thread every frame once the graphics unit is done with the frame before.
+#define VIEW_FLOATS (DK_UNIFORM_BUF_ALIGNMENT / sizeof(float))
+static DkShader look_fs[MATERIALS];
+static DkImage look_textures[WIMSY_MESH_VARIANTS];
+static uint8_t *stable_cpu;
+static DkGpuAddr stable_gpu;
+static float *stable_view_cpu;
+static DkGpuAddr stable_view_gpu;
+static Semaphore stable_free;
+static uint64_t stable_waited;
 
 // What the main thread writes for a frame, one slot per frame in flight.
 static GpuVertex *batch_cpu[SLOTS];
@@ -368,17 +387,34 @@ static void WriteSlot(uint32_t slot, uint32_t k) {
         }
         return;
     }
-    if (free_camera && level >= 3u) {
+    if (free_camera && Heavy()) {
         SteerCamera(k);
     }
-    WimsyViewOf(level, k, frames, view_cpu[slot]);
+    const bool game = level == WIMSY_LEVEL_GAME;
+    static float game_view[VIEW_FLOATS];
+    float *const view = game ? game_view : view_cpu[slot];
+    WimsyViewOf(level, k, frames, view);
     // After the matrix, the frame's wind, which the grass's vertex program reads.
-    view_cpu[slot][16] = WimsyWindOf(k);
-    WimsyPuffScale(&view_cpu[slot][17]);
-    view_cpu[slot][19] = 0.0f;
+    view[16] = WimsyWindOf(k);
+    WimsyPuffScale(&view[17]);
+    view[19] = 0.0f;
     // The frame's smoke, each puff where the frame's number has it.
     WimsyPuffsOf(puff_count, k, puff_cpu[slot]);
-    if (level < 3u) {
+    if (game) {
+        // A game's frame: every model worked out, then written where its uniform buffer is for
+        // the whole run, once the graphics unit is done with the frame before, which read them
+        // there. The wait is no part of the main thread's work, and is left out of its time.
+        instance_count[slot] = WimsyInstancesOf(level, k, frames, instances);
+        const uint64_t from = armGetSystemTick();
+        semaphoreWait(&stable_free);
+        stable_waited = armGetSystemTick() - from;
+        memcpy(stable_view_cpu, game_view, sizeof(game_view));
+        for (uint32_t i = 0; i < instance_count[slot]; ++i) {
+            memcpy(stable_cpu + (size_t)i * INSTANCE_STRIDE, &instances[i], sizeof(instances[i]));
+        }
+        return;
+    }
+    if (!Heavy()) {
         instance_count[slot] = WimsyInstancesOf(level, k, frames, instances);
         for (uint32_t i = 0; i < instance_count[slot]; ++i) {
             memcpy(instance_cpu[slot] + (size_t)i * INSTANCE_STRIDE, &instances[i],
@@ -437,7 +473,7 @@ static void WorkerMain(void *argument) {
             }
         } else {
             static WimsyInstance share[WORKERS][WIMSY_INSTANCES_MAX];
-            const uint32_t half = (WIMSY_INSTANCES_MAX + 1u) / 2u;
+            const uint32_t half = (WimsyInstanceCount(level) + 1u) / 2u;
             const uint32_t first = (worker - WIMSY_LOADS) * half;
             const uint32_t count = WimsyInstancesFrom(level, k, frames, first, half, share[worker]);
             work_models[worker] = count;
@@ -626,6 +662,12 @@ static void RecordChains(uint32_t slot) {
     dkCmdBufBarrier(gpu.cmdbuf, DkBarrier_Full, DkInvalidateFlags_Image);
 }
 
+/// The uniform buffer the world's draws read the view from: the slot's, or at the game level the
+/// one that stays where it is for the run.
+static DkGpuAddr ViewBlock(uint32_t slot) {
+    return level == WIMSY_LEVEL_GAME ? stable_view_gpu : view_gpu[slot];
+}
+
 /// The world's draws, after the models, into the same target: none culled, the floor and the
 /// lane through their textures, every level of detail of them, and the marks with their bias.
 static void RecordWorld(uint32_t slot) {
@@ -660,7 +702,7 @@ static void RecordWorld(uint32_t slot) {
         }
         GpuBindVertices(&gpu, &world_vs, textured ? &texture_fs : &flat_fs, world_vertices,
                         world_vertex_count * (uint32_t)sizeof(GpuVertex));
-        dkCmdBufBindUniformBuffer(gpu.cmdbuf, DkStage_Vertex, 0, view_gpu[slot],
+        dkCmdBufBindUniformBuffer(gpu.cmdbuf, DkStage_Vertex, 0, ViewBlock(slot),
                                   DK_UNIFORM_BUF_ALIGNMENT);
         const bool biased = draw->material == WIMSY_MATERIAL_MARK;
         rasterizer.depthBiasEnableMask = biased ? DkPolygonFlag_Fill : 0u;
@@ -736,6 +778,32 @@ static void RecordWorld(uint32_t slot) {
     }
 }
 
+/// The game level's models as a game's renderer draws them: grouped by material, each material's
+/// program bound once, and for each part of each model of that material its vertices, its
+/// uniform buffer, which stays at one address for the run, and its drawing's texture, then the
+/// draw. Buffers and textures that live for the run, bound again at every draw.
+static void RecordGameModels(uint32_t slot) {
+    for (uint32_t material = 0; material < MATERIALS; ++material) {
+        const DkShader *const programs[] = { &model_vs, &look_fs[material] };
+        dkCmdBufBindShaders(gpu.cmdbuf, DkStageFlag_Vertex | DkStageFlag_Fragment, programs, 2);
+        for (uint32_t i = 0; i < instance_count[slot]; ++i) {
+            const uint32_t variant = WimsyInstanceVariant(level, i);
+            const DkGpuAddr block = stable_gpu + (DkGpuAddr)i * INSTANCE_STRIDE;
+            for (uint32_t part = material; part < WIMSY_MESH_PARTS; part += MATERIALS) {
+                dkCmdBufBindVtxBuffer(gpu.cmdbuf, 0, model_vertices[variant],
+                                      WIMSY_MESH_VERTICES * (uint32_t)sizeof(ModelVertex));
+                dkCmdBufBindUniformBuffer(gpu.cmdbuf, DkStage_Vertex, 0, block, INSTANCE_STRIDE);
+                dkCmdBufBindTexture(gpu.cmdbuf, DkStage_Fragment, 0,
+                                    dkMakeTextureHandle(IMAGE_LOOK + variant, 0));
+                dkCmdBufDrawIndexed(gpu.cmdbuf, DkPrimitive_Triangles,
+                                    WIMSY_MESH_PART[part].index_count, 1,
+                                    WIMSY_MESH_PART[part].first_index, 0, 0);
+                ++doing.draws;
+            }
+        }
+    }
+}
+
 /// A higher level's frame: the models into a target of four samples behind a depth buffer, the
 /// faces turned away culled, then the samples resolved into the target the frame is judged in.
 static void RecordModels(uint32_t slot) {
@@ -782,12 +850,15 @@ static void RecordModels(uint32_t slot) {
     dkCmdBufBindIdxBuffer(gpu.cmdbuf, DkIdxFormat_Uint16, model_indices);
     dkCmdBufBindUniformBuffer(gpu.cmdbuf, DkStage_Fragment, 0, light_block,
                               DK_UNIFORM_BUF_ALIGNMENT);
-    for (uint32_t i = 0; i < instance_count[slot]; ++i) {
+    if (level == WIMSY_LEVEL_GAME) {
+        RecordGameModels(slot);
+    }
+    for (uint32_t i = 0; level != WIMSY_LEVEL_GAME && i < instance_count[slot]; ++i) {
         const DkGpuAddr block = instance_gpu[slot] + (DkGpuAddr)i * INSTANCE_STRIDE;
         // Her vertices in the colours of the drawing this model is.
         dkCmdBufBindVtxBuffer(gpu.cmdbuf, 0, model_vertices[WimsyInstanceVariant(level, i)],
                               WIMSY_MESH_VERTICES * (uint32_t)sizeof(ModelVertex));
-        if (level < 3u) {
+        if (!Heavy()) {
             dkCmdBufBindUniformBuffer(gpu.cmdbuf, DkStage_Vertex, 0, block, INSTANCE_STRIDE);
             dkCmdBufDrawIndexed(gpu.cmdbuf, DkPrimitive_Triangles, WIMSY_MESH_INDICES, 1, 0, 0, 0);
             ++doing.draws;
@@ -870,7 +941,7 @@ static uint64_t SubmitFrame(uint32_t k, uint64_t began, uint64_t thread_began) {
 /// the wait for an image is not; the present comes after it, and a judged frame's copy after
 /// that.
 static uint64_t DrawFrame(uint32_t k, uint32_t slot) {
-    frame_judged = level >= 3u && JudgedAt(k) < WIMSY_JUDGED;
+    frame_judged = Heavy() && JudgedAt(k) < WIMSY_JUDGED;
     const int image = on_screen ? 0 : dkQueueAcquireImage(gpu.queue, swapchain);
     const uint64_t began = armGetSystemTick();
     const uint64_t thread_began = ThreadNow();
@@ -880,12 +951,15 @@ static uint64_t DrawFrame(uint32_t k, uint32_t slot) {
     // unit caches in its level two cache: what the previous frame left there is dropped. The
     // previous frame's wait for idle wrote everything it drew back first.
     dkCmdBufBarrier(gpu.cmdbuf, DkBarrier_None, DkInvalidateFlags_L2Cache);
-    dkCmdBufBindImageDescriptorSet(gpu.cmdbuf, image_set[slot], IMAGE_DESCRIPTORS);
+    // The game level's descriptors are one set for the run, as its textures are; the others'
+    // sets are the slot's, which a heavy frame's loads rewrite.
+    dkCmdBufBindImageDescriptorSet(gpu.cmdbuf, image_set[level == WIMSY_LEVEL_GAME ? 0u : slot],
+                                   IMAGE_DESCRIPTORS);
     dkCmdBufBindSamplerDescriptorSet(gpu.cmdbuf, sampler_set, 2);
     if (level == 0u) {
         RecordSprites(slot);
     } else {
-        if (level >= 3u) {
+        if (Heavy()) {
             RecordFills(slot);
             RecordChains(slot);
             // Back to the whole target's viewport, which the last chain's pass left at its own.
@@ -929,7 +1003,7 @@ static uint64_t DrawFrame(uint32_t k, uint32_t slot) {
         return worked;
     }
     ++render.presented;
-    if (level >= 3u) {
+    if (Heavy()) {
         // The queue stood idle: the texel the list copied out is in memory the processor reads.
         uint8_t want[4];
         WimsyComputeTexel(WIMSY_PEEK_TEXTURE, WIMSY_PEEK_LEVEL, k, 0u, 0u, want);
@@ -998,6 +1072,10 @@ static void RenderMain(void *argument) {
         frame_us[k] = Microseconds(now - previous);
         render_us[k] = Microseconds(worked);
         previous = now + HoldWhilePaused();
+        if (level == WIMSY_LEVEL_GAME) {
+            // The graphics unit is done with the frame: its uniform buffers may be rewritten.
+            semaphoreSignal(&stable_free);
+        }
         semaphoreSignal(&slot_free);
     }
 }
@@ -1078,19 +1156,21 @@ static bool BringUp(char *why, size_t why_size) {
     GpuSpec spec;
     GpuSpecDefaults(&spec, WIMSY_WIDTH, WIMSY_HEIGHT);
     spec.code_size = 64u * 1024u;
-    // The scratch every frame reads, and at level 2 the staging its textures' levels go through,
+    // The scratch every frame reads, and from level 2 the staging its textures' levels go through,
     // as large as the floor's level nought.
     // A heavy level's grass too, a field's 262,144 blades of 20 bytes.
-    spec.data_size = (level >= 3u ? 32u : level == 2u ? 24u : 4u) * 1024u * 1024u;
+    const bool scene = level >= 2u;
+    spec.data_size = (Heavy() ? 32u : scene ? 24u : 4u) * 1024u * 1024u;
     // The presented images, the sprite, the two targets of four samples a higher level has, and
-    // level 2's two textures with their levels.
-    spec.image_size = (level >= 3u ? 160u : level == 2u ? 96u : 64u) * 1024u * 1024u;
-    // A heavy frame's fifteen hundred draws, its dispatches and its passes, a few words each.
-    spec.command_size = (level >= 3u ? 8192u : 512u) * 1024u;
-    spec.compute = level >= 3u;
+    // from level 2 the two textures with their levels.
+    spec.image_size = (Heavy() ? 160u : scene ? 96u : 64u) * 1024u * 1024u;
+    // A heavy frame's fifteen hundred draws, its dispatches and its passes, and the game level's
+    // three and a half thousand, a few words each.
+    spec.command_size = (Heavy() || level == WIMSY_LEVEL_GAME ? 8192u : 512u) * 1024u;
+    spec.compute = Heavy();
     // A heavy level's loads, each an image of its own the processor writes.
     load_ring = frames * WIMSY_LOADS < LOAD_RING ? frames * WIMSY_LOADS : LOAD_RING;
-    spec.cpu_image_size = level >= 3u ? load_ring * LOAD_BYTES + 1024u * 1024u : 0u;
+    spec.cpu_image_size = Heavy() ? load_ring * LOAD_BYTES + 1024u * 1024u : 0u;
     if (!GpuOpenSpec(&gpu, &spec)) {
         snprintf(why, why_size, "the graphics device: %s", gpu.failure);
         return false;
@@ -1120,16 +1200,29 @@ static bool BringUp(char *why, size_t why_size) {
                       ShaderSize(SHADER_WIMSY_SMOKE_FRAG)) &&
         GpuLoadShader(&gpu, &flat_fs, ShaderData(SHADER_FLAT_FRAG), ShaderSize(SHADER_FLAT_FRAG)) &&
         GpuLoadShader(&gpu, &fill_cs, ShaderData(SHADER_WIMSY_FILL_COMP),
-                      ShaderSize(SHADER_WIMSY_FILL_COMP));
+                      ShaderSize(SHADER_WIMSY_FILL_COMP)) &&
+        GpuLoadShader(&gpu, &look_fs[0], ShaderData(SHADER_WIMSY_LOOK_FRAG),
+                      ShaderSize(SHADER_WIMSY_LOOK_FRAG)) &&
+        GpuLoadShader(&gpu, &look_fs[1], ShaderData(SHADER_WIMSY_LOOK_1_FRAG),
+                      ShaderSize(SHADER_WIMSY_LOOK_1_FRAG)) &&
+        GpuLoadShader(&gpu, &look_fs[2], ShaderData(SHADER_WIMSY_LOOK_2_FRAG),
+                      ShaderSize(SHADER_WIMSY_LOOK_2_FRAG)) &&
+        GpuLoadShader(&gpu, &look_fs[3], ShaderData(SHADER_WIMSY_LOOK_3_FRAG),
+                      ShaderSize(SHADER_WIMSY_LOOK_3_FRAG));
     if (!loaded) {
         snprintf(why, why_size, "the shaders: %s", gpu.failure);
         return false;
     }
     bool images = GpuCreateTexture(&gpu, &sprite_texture, &sprite_layout, DkImageFormat_RGBA8_Unorm,
                                    WIMSY_SPRITE, WIMSY_SPRITE);
-    if (images && level >= 3u) {
+    if (images && Heavy()) {
         images = GpuCreateTexture(&gpu, &plaque_texture, &plaque_layout, DkImageFormat_RGBA8_Unorm,
                                   WIMSY_PLAQUES_SIDE, WIMSY_PLAQUES_SIDE);
+    }
+    for (uint32_t t = 0; t < WIMSY_MESH_VARIANTS && images && level == WIMSY_LEVEL_GAME; ++t) {
+        DkImageLayout layout;
+        images = GpuCreateTexture(&gpu, &look_textures[t], &layout, DkImageFormat_RGBA8_Unorm,
+                                  WIMSY_LOOK_SIDE, WIMSY_LOOK_SIDE);
     }
     if (images && level != 0u) {
         images = GpuCreateRenderImage(&gpu, &colour_samples, &colour_samples_layout,
@@ -1149,7 +1242,7 @@ static bool BringUp(char *why, size_t why_size) {
                                          WimsyTextureLevels((WimsyTexture)t));
         }
     }
-    for (uint32_t t = 0; t < WIMSY_COMPUTE_TEXTURES && images && level >= 3u; ++t) {
+    for (uint32_t t = 0; t < WIMSY_COMPUTE_TEXTURES && images && Heavy(); ++t) {
         // Stored into by a compute program and sampled: every level, in the ordinary image block.
         DkImageLayoutMaker maker;
         dkImageLayoutMakerDefaults(&maker, gpu.device);
@@ -1162,12 +1255,12 @@ static bool BringUp(char *why, size_t why_size) {
         DkImageLayout layout;
         images = GpuCreateFromMaker(&gpu, &compute_textures[t], &layout, &maker, NULL);
     }
-    for (uint32_t s = 0; s < SQUARES && images && level >= 3u; ++s) {
+    for (uint32_t s = 0; s < SQUARES && images && Heavy(); ++s) {
         DkImageLayout layout;
         images = GpuCreateRenderImage(&gpu, &chain_targets[s], &layout, DkImageFormat_RGBA8_Unorm,
                                       WIMSY_CHAIN_SIDE, WIMSY_CHAIN_SIDE, DkMsMode_1x);
     }
-    for (uint32_t l = 0; l < load_ring && images && level >= 3u; ++l) {
+    for (uint32_t l = 0; l < load_ring && images && Heavy(); ++l) {
         DkImageLayout layout;
         images = GpuCreateImage(&gpu, &load_images[l], &layout, DkImageFormat_RGBA_ASTC_8x8,
                                 WIMSY_LOAD_SIDE, WIMSY_LOAD_SIDE, DkImageFlags_CustomTileSize,
@@ -1250,6 +1343,12 @@ static bool BringUp(char *why, size_t why_size) {
     WimsyLight *const light = (WimsyLight *)Scratch(DK_UNIFORM_BUF_ALIGNMENT,
                                                     DK_UNIFORM_BUF_ALIGNMENT, &light_block,
                                                     "the light", why, why_size);
+    stable_cpu = (uint8_t *)Scratch(WIMSY_INSTANCES_MAX * INSTANCE_STRIDE, DK_UNIFORM_BUF_ALIGNMENT,
+                                    &stable_gpu, "the uniform buffers kept for the run", why,
+                                    why_size);
+    stable_view_cpu = (float *)Scratch(DK_UNIFORM_BUF_ALIGNMENT, DK_UNIFORM_BUF_ALIGNMENT,
+                                       &stable_view_gpu, "the view kept for the run", why,
+                                       why_size);
     // The descriptors no frame changes, made once and copied into each slot's set.
     static DkImageDescriptor described[IMAGE_DESCRIPTORS];
     DkSamplerDescriptor *const sampler_descriptor = (DkSamplerDescriptor *)Scratch(
@@ -1325,17 +1424,17 @@ static bool BringUp(char *why, size_t why_size) {
     for (uint32_t f = 0; f < FILLS; ++f) {
         // A level of a compute texture twice: to sample, and to store into. Under level 3 the
         // sprite stands in, which nothing reads.
-        dkImageViewDefaults(&view, level >= 3u ? &compute_textures[f / WIMSY_COMPUTE_LEVELS]
+        dkImageViewDefaults(&view, Heavy() ? &compute_textures[f / WIMSY_COMPUTE_LEVELS]
                                                : &sprite_texture);
-        if (level >= 3u) {
+        if (Heavy()) {
             view.mipLevelOffset = (uint8_t)(f % WIMSY_COMPUTE_LEVELS);
             view.mipLevelCount = 1;
         }
         dkImageDescriptorInitialize(&described[IMAGE_COMPUTE + f], &view, false, false);
-        dkImageDescriptorInitialize(&described[IMAGE_STORE + f], &view, level >= 3u, false);
+        dkImageDescriptorInitialize(&described[IMAGE_STORE + f], &view, Heavy(), false);
     }
     for (uint32_t s = 0; s < SQUARES; ++s) {
-        dkImageViewDefaults(&view, level >= 3u ? &chain_targets[s] : &sprite_texture);
+        dkImageViewDefaults(&view, Heavy() ? &chain_targets[s] : &sprite_texture);
         dkImageDescriptorInitialize(&described[IMAGE_CHAIN + s], &view, false, false);
     }
     for (uint32_t l = 0; l < WIMSY_LOADS; ++l) {
@@ -1343,8 +1442,12 @@ static bool BringUp(char *why, size_t why_size) {
         dkImageViewDefaults(&view, &sprite_texture);
         dkImageDescriptorInitialize(&described[IMAGE_LOAD + l], &view, false, false);
     }
-    dkImageViewDefaults(&view, level >= 3u ? &plaque_texture : &sprite_texture);
+    dkImageViewDefaults(&view, Heavy() ? &plaque_texture : &sprite_texture);
     dkImageDescriptorInitialize(&described[IMAGE_PLAQUES], &view, false, false);
+    for (uint32_t t = 0; t < WIMSY_MESH_VARIANTS; ++t) {
+        dkImageViewDefaults(&view, level == WIMSY_LEVEL_GAME ? &look_textures[t] : &sprite_texture);
+        dkImageDescriptorInitialize(&described[IMAGE_LOOK + t], &view, false, false);
+    }
     for (uint32_t s = 0; s < SLOTS; ++s) {
         memcpy(image_descriptors[s], described, sizeof(described));
     }
@@ -1356,7 +1459,23 @@ static bool BringUp(char *why, size_t why_size) {
         snprintf(why, why_size, "the sprite's upload: %s", gpu.failure);
         return false;
     }
-    if (level >= 3u) {
+    if (level == WIMSY_LEVEL_GAME) {
+        static uint8_t looks[WIMSY_LOOK_SIDE * WIMSY_LOOK_SIDE * 4u];
+        for (uint32_t t = 0; t < WIMSY_MESH_VARIANTS; ++t) {
+            for (uint32_t y = 0; y < WIMSY_LOOK_SIDE; ++y) {
+                for (uint32_t x = 0; x < WIMSY_LOOK_SIDE; ++x) {
+                    WimsyLookTexel(t, x, y, &looks[((size_t)y * WIMSY_LOOK_SIDE + x) * 4u]);
+                }
+            }
+            if (!GpuUploadTexture(&gpu, &look_textures[t], DkImageFormat_RGBA8_Unorm,
+                                  WIMSY_LOOK_SIDE, WIMSY_LOOK_SIDE, looks)) {
+                snprintf(why, why_size, "the upload of the texture of drawing %u: %s", (unsigned)t,
+                         gpu.failure);
+                return false;
+            }
+        }
+    }
+    if (Heavy()) {
         // The plaques' names, drawn by the processor in the screens' font.
         static uint8_t names[WIMSY_PLAQUES_SIDE * WIMSY_PLAQUES_SIDE * 4u];
         for (uint32_t y = 0; y < WIMSY_PLAQUES_SIDE; ++y) {
@@ -1421,6 +1540,7 @@ static bool RunFrames(char *why, size_t why_size) {
     thread_result = 0u;
     semaphoreInit(&frame_go, 0);
     semaphoreInit(&slot_free, SLOTS);
+    semaphoreInit(&stable_free, 1);
     Result rc = threadCreate(&render_thread, RenderMain, NULL, NULL, STACK_SIZE, RENDER_PRIORITY,
                              RENDER_CORE);
     if (R_SUCCEEDED(rc)) {
@@ -1445,7 +1565,7 @@ static bool RunFrames(char *why, size_t why_size) {
     uint32_t started = 0;
     __atomic_store_n(&work_over, false, __ATOMIC_RELEASE);
     semaphoreInit(&work_done, 0);
-    for (uint32_t w = 0; w < WORKERS && level >= 3u; ++w) {
+    for (uint32_t w = 0; w < WORKERS && Heavy(); ++w) {
         semaphoreInit(&work_go[w], 0);
         if (R_FAILED(threadCreate(&workers[w], WorkerMain, (void *)(uintptr_t)w, NULL, STACK_SIZE,
                                   WORKER_PRIORITY, WORKER_CORE[w])) ||
@@ -1454,7 +1574,7 @@ static bool RunFrames(char *why, size_t why_size) {
         }
         ++started;
     }
-    const bool staffed = level < 3u || started == WORKERS;
+    const bool staffed = !Heavy() || started == WORKERS;
     __atomic_store_n(&frames_wanted, frames, __ATOMIC_RELEASE);
     GameWorldStart(&world);
     for (uint32_t k = 0; k < frames && staffed; ++k) {
@@ -1466,8 +1586,9 @@ static bool RunFrames(char *why, size_t why_size) {
         }
         semaphoreWait(&slot_free);
         const uint64_t began = armGetSystemTick();
+        stable_waited = 0u;
         WriteSlot(k % SLOTS, k);
-        main_us[k] = Microseconds(armGetSystemTick() - began);
+        main_us[k] = Microseconds(armGetSystemTick() - began - stable_waited);
         semaphoreSignal(&frame_go);
     }
     if (!staffed) {
@@ -1532,7 +1653,7 @@ static void RunLevel(void) {
     for (uint32_t j = 0; j < judged_count; ++j) {
         after[after_count++] = cases.judged_names[j];
     }
-    if (level >= 3u) {
+    if (Heavy()) {
         after[after_count++] = peek_name;
     }
     for (uint32_t i = 0; timing && i < GAME_TIME_CASES; ++i) {
@@ -1605,7 +1726,7 @@ static void RunLevel(void) {
                     ReportSkip(SUITE, cases.judged_names[j], REPORT_REASON_ASKED, said);
                 }
             }
-            if (level >= 3u) {
+            if (Heavy()) {
                 ReportSkip(SUITE, peek_name, REPORT_REASON_ASKED, said);
             }
             for (uint32_t i = 0; timing && i < GAME_TIME_CASES; ++i) {
@@ -1625,7 +1746,7 @@ static void RunLevel(void) {
             ReportCase(SUITE, frames_name, CHECK_NONE, whole, whole ? NULL : detail);
             if (whole) {
                 for (uint32_t j = 0; j < judged_count; ++j) {
-                    if (free_camera && level >= 3u) {
+                    if (free_camera && Heavy()) {
                         ReportSkip(SUITE, cases.judged_names[j], REPORT_REASON_ASKED,
                                    "the camera was the person's, by the pause menu's row: no "
                                    "frame of the run is the walk's");
@@ -1633,7 +1754,7 @@ static void RunLevel(void) {
                         JudgeFrame(j);
                     }
                 }
-                if (level >= 3u && ReportStart(SUITE, peek_name)) {
+                if (Heavy() && ReportStart(SUITE, peek_name)) {
                     // The first wrong texel only when there is one: a frame and bytes for none
                     // would read as a failure of the peek.
                     char peek[128] = "";
