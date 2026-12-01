@@ -175,11 +175,13 @@ typedef struct {
     uint32_t file_longest;
 } GameThreadTimes;
 
-/// Everything a run's times come to: the warm-up frame's own three times, and the three measures
+/// Everything a run's times come to: the warm-up frame's own three times, and the four measures
 /// of the frames past it. Present to present runs from one present queued to the next; the main
 /// thread's part from taking the frame's slot to handing the frame over; the render thread's from
 /// the image in hand to the queue standing idle after the frame's submit, so the graphics unit's
-/// work is in it and no wait for the display is.
+/// work is in it and no wait for the display is; and of that part, its recording: from the image
+/// in hand to the frame's last list handed to the queue and flushed, before the wait for the
+/// graphics unit, so it is the processor's work of recording and submitting the frame alone.
 typedef struct {
     uint32_t frames;
     uint32_t warmup_present;
@@ -188,6 +190,7 @@ typedef struct {
     GameFrameStats present;
     GameFrameStats main_part;
     GameFrameStats render_part;
+    GameFrameStats recording;
     GameThreadTimes threads;
 } GameTimes;
 
@@ -195,11 +198,13 @@ typedef struct {
 /// frames past it. @p scratch holds @p frames values. The threads' times are left at nought, for
 /// the caller to fill in.
 void GameTimesOf(GameTimes *out, uint32_t frames, const uint32_t *present_us,
-                 const uint32_t *main_us, const uint32_t *render_us, uint32_t *scratch);
+                 const uint32_t *main_us, const uint32_t *render_us,
+                 const uint32_t *recording_us, uint32_t *scratch);
 
 /// The timed cases a run reports, in order: present to present's mean, 99th percentile and
-/// longest, then the main thread's part's mean and 99th percentile, then the render thread's.
-#define GAME_TIME_CASES 7u
+/// longest, then the main thread's part's mean and 99th percentile, the render thread's, and its
+/// recording's.
+#define GAME_TIME_CASES 9u
 #define GAME_TIME_NAME_MAX 96u
 
 typedef struct {
@@ -216,7 +221,8 @@ uint32_t GameTimeCases(const GameTimes *times, uint32_t frames,
 /// The two notes a timed run of the scene ends on, without the braces around them, each whole
 /// in a note at the widest its numbers can be. The frames: how many, the warm-up left out and
 /// what it took, present to present past it and its hitches by number. The work: the main and
-/// render threads' parts past the warm-up, and what the audio and file threads waited. Each
+/// render threads' parts past the warm-up, the render thread's recording in its part, and what
+/// the audio and file threads waited. Each
 /// returns the length; the text is always terminated, and cut short rather than overrun.
 size_t GameDescribeFrames(char *out, size_t out_size, const GameTimes *times);
 size_t GameDescribeWork(char *out, size_t out_size, const GameTimes *times);
@@ -228,6 +234,62 @@ size_t GameDescribeFramesOf(char *out, size_t out_size, const char *scene,
                             const GameTimes *times);
 size_t GameDescribePartsOf(char *out, size_t out_size, const char *scene,
                            const GameTimes *times);
+
+/// What the render thread put on the graphics unit in one frame: its draws, its dispatches and
+/// the lists it handed to the queue, the copies a judge reads after the present left out.
+typedef struct {
+    uint32_t draws;
+    uint32_t dispatches;
+    uint32_t submissions;
+} GameFrameWork;
+
+/// One count over a run's frames past the warm-up: the fewest a frame had, the most, and all of
+/// them together.
+typedef struct {
+    uint32_t least;
+    uint32_t most;
+    uint64_t total;
+} GameCount;
+
+/// What a run's frames past the warm-up put on the graphics unit, and the render thread's
+/// processor time as the machine's kernel counts a thread's (svcGetInfo's thread tick count):
+/// over its part of each frame, and over the waits in it for the graphics unit, while the thread
+/// ran nothing. A kernel whose count moved through those waits as the clock does counts no
+/// thread's time (GameThreadCounted).
+typedef struct {
+    uint32_t frames;
+    GameCount draws;
+    GameCount dispatches;
+    GameCount submissions;
+    /// The result of the kernel's answer, nought when it counted; then the count over each part.
+    uint32_t thread_result;
+    GameFrameStats thread;
+    /// Over every frame past the warm-up, in microseconds: how long the thread waited for the
+    /// graphics unit, and how much of that the kernel counted as the thread's.
+    uint64_t waited;
+    uint64_t waited_counted;
+} GameWorkDone;
+
+/// The work of a run of @p frames frames, each measure over the frames past the warm-up:
+/// @p work a frame's counts, @p thread_us the kernel's count over the render thread's part,
+/// @p waited_us and @p waited_counted_us the wait for the graphics unit in it and the kernel's
+/// count over that wait. @p thread_result is the kernel's answer, nought when it counted, and
+/// then the three arrays are read. @p scratch holds @p frames values.
+void GameWorkDoneOf(GameWorkDone *out, uint32_t frames, const GameFrameWork *work,
+                    uint32_t thread_result, const uint32_t *thread_us, const uint32_t *waited_us,
+                    const uint32_t *waited_counted_us, uint32_t *scratch);
+
+/// Whether the kernel's count is the thread's own: it answered, and over the waits for the
+/// graphics unit, when the thread ran nothing, it moved by less than half of what they took.
+bool GameThreadCounted(const GameWorkDone *done);
+
+/// The note of what each frame put on the graphics unit: the draws, dispatches and submissions,
+/// the nanoseconds a draw of the recording (@p times' recording over the draws) and of the wait
+/// for the graphics unit (its render part less its recording), then the render thread's
+/// processor time by the kernel's count, or why there is none. As GameDescribeFramesOf, cut
+/// short rather than overrun.
+size_t GameDescribeWorkDoneOf(char *out, size_t out_size, const char *scene,
+                              const GameTimes *times, const GameWorkDone *done);
 
 #ifdef __cplusplus
 }

@@ -27,11 +27,11 @@ seconds at 60 a second. The family's second suite, `wimsy`, is the same question
 game comes in, a level a scene, each run only when a `level=<n>` word names it: see [The
 levels](#the-levels).
 
-- **game**, seven of its cases left out by `notime`, the ones that carry times. One says the scene came up (none tier): a graphics
+- **game**, nine of its cases left out by `notime`, the ones that carry times. One says the scene came up (none tier): a graphics
   device, a way to the display (a swapchain, or the program's screen), the audio renderer and the fs
   family's big file, which the scene writes the first time as the fs suite does. Then the frames
   run, inside the case that judges their images; the four after it judge the sound, the reads, the
-  services and the cores from what the frames left, and the seven after them carry the frames'
+  services and the cores from what the frames left, and the nine after them carry the frames'
   times. If the scene does not come up, its bring-up is skipped (it ended the program before), or
   its frames do not run, every case after is skipped as `depends`, saying which, but the last: that
   the demos' music made nothing while the scene ran ([the music family](Music.md)), which holds
@@ -127,10 +127,10 @@ nothing a program can read back.
 
 Frame 0 is the warm-up: it pays for the device's first work, as a drawing suite's first case does,
 and is left out of every measure, the way a drawing suite's warm-up pass is; the first note says what
-it took. Over the frames past it, three times per frame, seven cases that carry them as their `us`,
+it took. Over the frames past it, four times per frame, nine cases that carry them as their `us`,
 which is what [Time per case](../TimePerCase.md)'s tools and a baseline read. The cases pass when
 every frame was presented; their names carry the number of frames, so runs of two `frames=` never
-compare. A run of one frame has none past the warm-up, and its seven are skipped saying so.
+compare. A run of one frame has none past the warm-up, and its nine are skipped saying so.
 
 - **Present to present** is what a player feels: its mean, its 99th percentile and the longest. The
   render thread reads the system tick once each frame's present is queued, and a frame's time runs
@@ -142,6 +142,11 @@ compare. A run of one frame has none past the warm-up, and its seven are skipped
 - **The render thread's part**, from the image in hand to the queue standing idle after the
   frame's submit: recording the list, the submit and the graphics unit's work, with no wait for the
   display in it. Mean and 99th percentile.
+- **The render thread's recording and submitting**, the part of it from the image in hand to the
+  frame's last list handed to the queue and flushed: the processor's work of recording the frame,
+  and none of the graphics unit's. Mean and 99th percentile. What is left of the render thread's
+  part is its wait for the graphics unit, which under a runtime that translates the lists holds the
+  runtime's own work on each draw.
 
 The two parts are what show a regression while there is room to spare: a machine that gets slower
 moves them long before a frame stops fitting in 16.7 ms and present to present moves at all, and
@@ -155,19 +160,32 @@ frames past the warm-up that rank is the last: the 99th percentile is the longes
 nothing the longest does not. From 100 it leaves the slowest frame in a hundred out; at the default
 600, the five slowest.
 
-Two notes give the rest, the frames' and the work's:
+Three notes give the rest, the frames', the parts' and what each frame put on the graphics unit:
 
 ```json
 {"type":"note","text":"game: 600 frames in 10.07 s; frame 0, the warm-up, left out of the times (103895 us present to present, 365 us the main thread's part, 100599 us the render thread's); the 599 past it; present to present: mean 16642 us, 99th percentile 17192 us, longest 30548 us at frame 152, none over 33333 us, two frames at 60 Hz"}
 {"type":"note","text":"game: past the warm-up; the main thread's part: mean 187 us, 99th percentile 311 us, longest 362 us at frame 153; the render thread's part, the graphics unit's in it: mean 1132 us, 99th percentile 1882 us, longest 7287 us at frame 152; the audio thread waited for 2016 renderer frames, the longest wait 11023 us, 1 over 10000 us; the file thread made 600 reads of 64 KiB, the longest 50 us"}
+{"type":"note","text":"game: what each frame put on the graphics unit past the warm-up: 1027 draws, 0 dispatches and 1 submission; 293 ns a draw recording and submitting, 809 ns a draw waiting for the graphics unit after the last submission (the render thread's part less its recording, mean 831 us); the kernel's count of the render thread's processor time moved 497769 us over the 497769 us it waited for the graphics unit running nothing, so it is the clock's and not the thread's, and is left out"}
 ```
+
+The third note counts what the render thread recorded in each frame: its draws, its compute dispatches
+and the lists it handed to the queue, the judged frames' copies after the present left out. The
+render thread's recording over the draws, and its wait for the graphics unit over the draws, are the
+two halves of what a draw costs: the processor's recording on one side, and on the other everything
+after the list left it, the graphics unit's work and, under a runtime that translates the lists, the
+runtime's work on each draw, which a frame light on the graphics unit leaves almost alone in that
+wait. The render thread's processor time is the kernel's count of the thread's ticks
+(`svcGetInfo`'s thread tick count) over its part of the frame, said with how much of it fell in the
+waits for the graphics unit, when the thread ran nothing: a kernel whose count moved through those
+waits by half of them or more counts the clock and not the thread, and the note says so with both
+numbers and leaves the count out, as ScarletNX's does.
 
 Those are ScarletNX's, headless on RADV: every frame at the display's period but frame 152, which
 missed one, and the two parts together under a tenth of the period.
 
 A frame over 33333 us is a hitch: more than two frames at 60 Hz, a stutter a player sees. The first
 note names the first eight by number and counts the rest; the longest frame is the case a baseline
-holds. With `notime` the seven timing cases and the two notes are left out and the scene runs the
+holds. With `notime` the nine timing cases and the three notes are left out and the scene runs the
 same frames.
 
 ## The levels
@@ -310,8 +328,8 @@ the processor reading memory the graphics unit wrote, once the queue stands idle
 maps, light probes and blur chains cost it: a dispatch and a pass each a submission's worth of
 state, and memory the graphics unit wrote read through another view in the same frame.
 
-**What is timed** is what the scene times: seven cases a level, named with it
-(`level 1, 600 frames, present to present: the mean`), and two notes. After the last level, one
+**What is timed** is what the scene times: nine cases a level, named with it
+(`level 1, 600 frames, present to present: the mean`), and three notes. After the last level, one
 case more, as the scene's last: the demos' music made nothing while the levels ran. A judged frame's copy is
 made after its present, so neither part holds it; it falls in the next frame's present to
 present, and the second note says what the longest one took.

@@ -149,6 +149,12 @@ void GpuSetTarget(GpuContext *gpu, const DkImage *image, uint32_t width, uint32_
 /// Finishes the list, submits it and waits for the queue to drain.
 void GpuSubmit(GpuContext *gpu);
 
+/// GpuSubmit in its two halves, for a caller that times them apart: the list finished, handed to
+/// the queue and flushed to the graphics unit, with no wait, which is where a frame's recording
+/// ends; then the wait for the queue to drain, which is the graphics unit's part.
+void GpuSubmitNoWait(GpuContext *gpu);
+void GpuDrainQueue(GpuContext *gpu);
+
 /// Clears the whole colour target to one colour and waits for the queue to drain.
 void GpuClear(GpuContext *gpu, float red, float green, float blue, float alpha);
 
