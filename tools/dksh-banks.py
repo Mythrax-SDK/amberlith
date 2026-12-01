@@ -14,10 +14,15 @@ storage buffers at 0xb0 of a vertex program, 0x730 of a fragment program, 0x140 
 block from bank 2, which under NVN hold other things. One line for each read of bank 0 outside its stage's NVN tables
 and each read of bank 2; the status is 1 when there is one, 2 when a file holds no DKSH module.
 
+A module whose file is named `<name>_handles.<stage>.dksh` is compiled with deko3d's layout to docs/NvnLayer.md's two
+rules, so it samples a texture by the handle NVN's driver keeps: its reads of bank 2 are each the low word of a handle
+in the stage's table, 0x20 + 8 r for slot r from 0 to 31, and any other read of bank 2 is one line as before.
+
 The reads are those an instruction names: an LDC (0xef90) and every instruction of the constant operand forms (top
 nibble 0x4: bank in bits 34-38, the offset over four in bits 20-33).
 """
 
+import os
 import struct
 import sys
 
@@ -27,6 +32,8 @@ COMPUTE = 5  # DkshProgramType_Compute: no 0x50-byte header before the code
 STAGES = ("vertex", "fragment", "geometry", "tessellation control", "tessellation evaluation", "compute")
 STORAGE = {0: 0x110, 3: 0x210, 4: 0x310, 2: 0x410, 1: 0x510}
 EXIT = 0xE30000000007000F
+# The stage's texture handles in bank 2, 8 bytes a slot from 0x20, the low word the one a sampler reads.
+HANDLES = (0x20, 0x20 + 8 * 32)
 
 
 def tables(stage):
@@ -64,9 +71,20 @@ def programs(data):
         at = data.find(MAGIC, at + 4)
 
 
-def check(data):
-    """every bank 0 read outside the stage's NVN tables and every bank 2 read: (module, program, stage, instruction,
-    bank, offset)"""
+def handle_word(offset):
+    """whether a read of bank 2 at offset is the low word of a texture handle in NVN's table"""
+    return HANDLES[0] <= offset < HANDLES[1] and (offset - HANDLES[0]) % 8 == 0
+
+
+def handles_named(path):
+    """whether path names a module built to read texture handles from NVN's table: <name>_handles.<stage>.dksh"""
+    name = os.path.basename(path)
+    return name.endswith(".dksh") and name[: -len(".dksh")].rsplit(".", 1)[0].endswith("_handles")
+
+
+def check(data, handles=False):
+    """every bank 0 read outside the stage's NVN tables and every bank 2 read, but with @p handles those of a texture
+    handle's word: (module, program, stage, instruction, bank, offset)"""
     found = []
     for module, program, stage, words in programs(data):
         for i, word in enumerate(words):
@@ -76,7 +94,9 @@ def check(data):
             if named is None:
                 continue
             bank, offset = named
-            if bank == 2 or (bank == 0 and not any(lo <= offset < hi for lo, hi in tables(stage))):
+            if (bank == 2 and not (handles and handle_word(offset))) or (
+                bank == 0 and not any(lo <= offset < hi for lo, hi in tables(stage))
+            ):
                 found.append((module, program, stage, i, bank, offset))
     return found
 
@@ -90,7 +110,8 @@ def main(paths):
             print("%s: no DKSH module" % path)
             status = max(status, 2)
             continue
-        found = check(data)
+        handles = handles_named(path)
+        found = check(data, handles)
         for module, program, stage, i, bank, offset in found:
             stage_name = STAGES[stage] if stage < len(STAGES) else "type %d" % stage
             where = " or ".join("%#x to %#x" % (lo, hi - 1) for lo, hi in tables(stage) if stage < len(STAGES))
@@ -99,7 +120,8 @@ def main(paths):
                    "texture handles" if bank == 2 else "a %s program's tables at %s" % (stage_name, where)))
             status = max(status, 1)
         if not found:
-            print("%s: every bank 0 read in NVN's tables, none of bank 2" % path)
+            print("%s: every bank 0 read in NVN's tables, %s" %
+                  (path, "of bank 2 only texture handles' words" if handles else "none of bank 2"))
     return status
 
 
