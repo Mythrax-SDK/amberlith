@@ -342,6 +342,22 @@ level through the game's own NVN, the same cases, judge and times ([the mod](../
 so a runtime's way for the graphics unit's own commands and the way a game's NVN takes are measured on
 the same frame.
 
+**Its shape** is eight keys of [the mode file](../ModeFile.md), each the level as it was made without
+it: `crowd=` (0 to 384 of her, rows of eight from the near end), `parts=` (a model in 1 to 9 draws,
+its nine parts in runs of whole parts), `submits=` (1 to 64 lists a frame, the model draws split
+evenly among them), `ring=` (a model's uniform buffer back at its address every 1 to 4 frames: one
+address for the run, or a ring, each frame at the next place, the main thread then not waiting for
+the frame before), `binds=every` or `binds=changed` (each draw binds its vertices, uniform buffer
+and texture again, or only what changed), `materials=` (1 to 4 programs the draws take turns with),
+`order=material` or `order=model` (each program bound once, or a change at almost every draw) and
+`textures=on` or `textures=off`. Only `crowd=` changes the image, and the judge follows it. A shape
+off the default is cases of its own: their names carry it after the level's number, each key off the
+default as its first letter and its number, or the first letters of its name and its word, `level 5
+(c100 s4 bc to)` for `crowd=100 submits=4 binds=changed textures=off`, short enough that every name
+stays whole in a report line, so a baseline never holds one shape to another's times. The mode line
+says the shape in words, and that it is for level 5 when the run does not draw that level; the mod
+reads the same keys.
+
 **What is timed** is what the scene times: nine cases a level, named with it
 (`level 1, 600 frames, present to present: the mean`), and three notes. After the last level, one
 case more, as the scene's last: the demos' music made nothing while the levels ran. A judged frame's copy is

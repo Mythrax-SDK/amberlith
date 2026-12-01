@@ -12,6 +12,7 @@
 #include "../gameref.h"
 #include "../report.h"
 #include "../wimsymesh.h"
+#include "../mode.h"
 #include "../wimsyref.h"
 #include "../wimsyrun.h"
 #include "tests.h"
@@ -1145,6 +1146,131 @@ static void CheckGameFrame(void) {
            &t);
 }
 
+static void CheckShape(void) {
+    Tally t = { 0, NULL };
+    const WimsyShape standard = WimsyShapeDefault();
+    Expect(&t, WimsyShapeIsDefault(&standard) && WimsyShapeIsDefault(WimsyShapeOf()) &&
+                   WimsyShapeDraws(&standard) == 3525u,
+           "the level as it was made: 3525 draws");
+    // The words a key takes, and none else.
+    static const struct {
+        WimsyShapeKey key;
+        const char *text;
+        bool good;
+        uint32_t value;
+    } WORDS[] = {
+        { WIMSY_SHAPE_CROWD, "0", true, 0u },        { WIMSY_SHAPE_CROWD, "384", true, 384u },
+        { WIMSY_SHAPE_CROWD, "385", false, 0u },     { WIMSY_SHAPE_CROWD, "007", false, 0u },
+        { WIMSY_SHAPE_PARTS, "1", true, 1u },        { WIMSY_SHAPE_PARTS, "0", false, 0u },
+        { WIMSY_SHAPE_PARTS, "10", false, 0u },      { WIMSY_SHAPE_SUBMITS, "64", true, 64u },
+        { WIMSY_SHAPE_SUBMITS, "-1", false, 0u },    { WIMSY_SHAPE_RING, "4", true, 4u },
+        { WIMSY_SHAPE_RING, "5", false, 0u },        { WIMSY_SHAPE_BINDS, "changed", true, 1u },
+        { WIMSY_SHAPE_BINDS, "every", true, 0u },    { WIMSY_SHAPE_BINDS, "1", false, 0u },
+        { WIMSY_SHAPE_MATERIALS, "1", true, 1u },    { WIMSY_SHAPE_MATERIALS, "5", false, 0u },
+        { WIMSY_SHAPE_ORDER, "model", true, 1u },    { WIMSY_SHAPE_ORDER, "models", false, 0u },
+        { WIMSY_SHAPE_TEXTURES, "off", true, 1u },   { WIMSY_SHAPE_TEXTURES, "", false, 0u },
+        { WIMSY_SHAPE_CROWD, "4294967296", false, 0u },
+    };
+    bool words = true;
+    for (size_t i = 0; i < sizeof(WORDS) / sizeof(WORDS[0]); ++i) {
+        uint32_t value = 0;
+        const bool good =
+            WimsyShapeParse(WORDS[i].key, WORDS[i].text, strlen(WORDS[i].text), &value);
+        words = words && good == WORDS[i].good && (!good || value == WORDS[i].value);
+    }
+    Expect(&t, words, "each key takes its range or its words, and nothing else");
+    Expect(&t, WimsyShapeKeyOf("submits", 7u) == WIMSY_SHAPE_SUBMITS &&
+                   WimsyShapeKeyOf("submit", 6u) == WIMSY_SHAPE_KEYS &&
+                   strcmp(WimsyShapeName(WIMSY_SHAPE_TEXTURES), "textures") == 0,
+           "the keys' names");
+    char said[200];
+    WimsyShapeRefusal(said, sizeof(said), WIMSY_SHAPE_CROWD, "500", false, 384u);
+    Expect(&t, strcmp(said, "crowd=500 is not a crowd from 0 to 384: the game level has 384") == 0,
+           said);
+    WimsyShapeRefusal(said, sizeof(said), WIMSY_SHAPE_RING, "9999999999999999", true, 2u);
+    Expect(&t, strcmp(said, "ring=9999999999999999... is not a count of places from 1 to 4: the "
+                            "uniform buffers keep 2 addresses") == 0,
+           said);
+    WimsyShapeRefusal(said, sizeof(said), WIMSY_SHAPE_ORDER, "x", false, 1u);
+    Expect(&t, strcmp(said, "order=x is not material or model: the run has model") == 0, said);
+
+    // A shape off the default: what the line says, the tag the names carry, and the draws.
+    WimsyShape shape = standard;
+    shape.value[WIMSY_SHAPE_CROWD] = 100u;
+    shape.value[WIMSY_SHAPE_SUBMITS] = 4u;
+    shape.value[WIMSY_SHAPE_BINDS] = WIMSY_BINDS_CHANGED;
+    shape.value[WIMSY_SHAPE_TEXTURES] = WIMSY_TEXTURES_OFF;
+    char tag[64];
+    WimsyShapeDescribe(said, sizeof(said), &shape);
+    WimsyShapeTag(tag, sizeof(tag), &shape);
+    Expect(&t, strcmp(said, "crowd 100, submits 4, binds changed, textures off") == 0 &&
+                   strcmp(tag, "c100 s4 bc to") == 0 && WimsyShapeDraws(&shape) == 107u * 9u + 6u &&
+                   WimsyShapeDescribe(said, sizeof(said), &standard) == 0u,
+           "a shape said, tagged and counted");
+    // A model's draws cover its indices once each, in order, however many there are.
+    bool covered = true;
+    for (uint32_t parts = 1; parts <= WIMSY_MESH_PARTS; ++parts) {
+        shape.value[WIMSY_SHAPE_PARTS] = parts;
+        uint32_t next = 0;
+        for (uint32_t run = 0; run < parts; ++run) {
+            uint32_t first = 0, count = 0;
+            WimsyShapeRun(&shape, run, &first, &count);
+            covered = covered && first == next && count > 0u;
+            next = first + count;
+        }
+        covered = covered && next == WIMSY_MESH_INDICES;
+    }
+    Expect(&t, covered, "each count of draws covers a model's indices once, in order");
+
+    // Asked, the crowd is the level's models and its cases carry the tag; every name, the widest
+    // shape's at the most frames, stays whole in a report line.
+    WimsyShapeAsk(&shape);
+    static WimsyInstance models[WIMSY_INSTANCES_MAX];
+    static WimsyCases cases;
+    WimsyCasesOf(&cases, WIMSY_LEVEL_GAME, 600u);
+    Expect(&t, WimsyInstanceCount(WIMSY_LEVEL_GAME) == 107u &&
+                   WimsyInstancesOf(WIMSY_LEVEL_GAME, 0u, 600u, models) == 107u &&
+                   WimsyInstanceCount(3u) == 167u &&
+                   strcmp(cases.times[0], "level 5 (c100 s4 bc to), 600 frames, present to "
+                                          "present: the mean") == 0 &&
+                   strcmp(cases.bring_up, "level 5 (c100 s4 bc to), a game's frame: a graphics "
+                                          "device and a way to the display come up") == 0,
+           "the asked crowd and the tag in the cases' names");
+    WimsyShape widest = standard;
+    widest.value[WIMSY_SHAPE_CROWD] = 383u;
+    widest.value[WIMSY_SHAPE_PARTS] = 1u;
+    widest.value[WIMSY_SHAPE_SUBMITS] = 64u;
+    widest.value[WIMSY_SHAPE_RING] = 4u;
+    widest.value[WIMSY_SHAPE_BINDS] = WIMSY_BINDS_CHANGED;
+    widest.value[WIMSY_SHAPE_MATERIALS] = 1u;
+    widest.value[WIMSY_SHAPE_ORDER] = WIMSY_ORDER_MODEL;
+    widest.value[WIMSY_SHAPE_TEXTURES] = WIMSY_TEXTURES_OFF;
+    WimsyShapeAsk(&widest);
+    WimsyCasesOf(&cases, WIMSY_LEVEL_GAME, MODE_FRAMES_MAX);
+    size_t longest = strlen(cases.bring_up);
+    for (uint32_t i = 0; i < GAME_TIME_CASES; ++i) {
+        longest = strlen(cases.times[i]) > longest ? strlen(cases.times[i]) : longest;
+    }
+    for (uint32_t j = 0; j < cases.judged_count; ++j) {
+        longest = strlen(cases.judged_names[j]) > longest ? strlen(cases.judged_names[j]) : longest;
+    }
+    Expect(&t,
+           longest <= 127u &&
+               strncmp(cases.times[0], "level 5 (c383 p1 s64 r4 bc m1 om to), ", 38u) == 0,
+           "the widest shape's names fit a report line");
+    // The frame a small crowd draws, in parts, with no textures, is the reference's.
+    widest.value[WIMSY_SHAPE_CROWD] = 16u;
+    WimsyShapeAsk(&widest);
+    WimsyMachine machine = WimsyMachineRight(WIMSY_LEVEL_GAME);
+    WimsyVerdict verdict = Verdict(WIMSY_LEVEL_GAME, 0u, 600u, &machine);
+    Expect(&t, WimsyVerdictPasses(&verdict) && verdict.held > 500000u,
+           "a crowd of 16 as asked passes");
+    WimsyShapeAsk(&standard);
+    Report("wimsy: the game level's shape: its keys' words, the line, the names' tag, a model's "
+           "draws, a small crowd",
+           &t);
+}
+
 static void CheckSaid(void) {
     Tally t = { 0, NULL };
     char said[400];
@@ -1190,6 +1316,11 @@ static void CheckSaid(void) {
 }
 
 void RunReferenceWimsy(void) {
+    // The references are the levels as they were made: the shape the run's mode file asked waits
+    // for the levels' own step, after the judge's.
+    const WimsyShape asked = *WimsyShapeOf();
+    const WimsyShape standard = WimsyShapeDefault();
+    WimsyShapeAsk(&standard);
     CheckTurn();
     CheckJudgedFrames();
     CheckSprite();
@@ -1205,5 +1336,7 @@ void RunReferenceWimsy(void) {
     CheckSmoke();
     CheckScreens();
     CheckGameFrame();
+    CheckShape();
     CheckSaid();
+    WimsyShapeAsk(&asked);
 }

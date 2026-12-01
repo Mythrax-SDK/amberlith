@@ -15,24 +15,34 @@ void WimsyCasesOf(WimsyCases *out, uint32_t level, uint32_t frames) {
     memset(out, 0, sizeof(*out));
     out->level = level;
     out->frames = frames;
+    // The game level in a shape off the one it was made with is cases of their own, its shape in
+    // their names, so a baseline never holds one shape to another's times.
+    char *const label = out->label;
+    snprintf(label, sizeof(out->label), "level %u", (unsigned)level);
+    if (level == WIMSY_LEVEL_GAME && !WimsyShapeIsDefault(WimsyShapeOf())) {
+        char shape[40];
+        WimsyShapeTag(shape, sizeof(shape), WimsyShapeOf());
+        snprintf(label, sizeof(out->label), "level %u (%s)", (unsigned)level, shape);
+    }
     snprintf(out->bring_up, sizeof(out->bring_up),
-             "level %u, %s: a graphics device and a way to the display come up", (unsigned)level,
+             "%s, %s: a graphics device and a way to the display come up", label,
              WimsyLevelName(level));
-    snprintf(out->frames_name, sizeof(out->frames_name),
-             "level %u: %u frames are drawn and presented", (unsigned)level, (unsigned)frames);
+    snprintf(out->frames_name, sizeof(out->frames_name), "%s: %u frames are drawn and presented",
+             label, (unsigned)frames);
     out->judged_count = WimsyJudgedFrames(frames, out->judged);
     for (uint32_t j = 0; j < out->judged_count; ++j) {
         snprintf(out->judged_names[j], sizeof(out->judged_names[j]),
-                 "level %u, frame %u of %u is what the processor works out", (unsigned)level,
+                 "%s, frame %u of %u is what the processor works out", label,
                  (unsigned)out->judged[j], (unsigned)frames);
     }
     snprintf(out->peek, sizeof(out->peek),
-             "level %u: the processor reads what a compute program stored, on each of %u frames",
-             (unsigned)level, (unsigned)frames);
+             "%s: the processor reads what a compute program stored, on each of %u frames", label,
+             (unsigned)frames);
     static GameTimeCase named[GAME_TIME_CASES];
     (void)GameTimeCases(NULL, frames, named);
     for (uint32_t i = 0; i < GAME_TIME_CASES; ++i) {
-        snprintf(out->times[i], sizeof(out->times[i]), "level %u, %.*s", (unsigned)level,
+        // The label is 48 characters at most, its tag's widest (WimsyShapeTag) in it.
+        snprintf(out->times[i], sizeof(out->times[i]), "%.48s, %.*s", label,
                  (int)GAME_TIME_NAME_MAX, named[i].name);
     }
 }
@@ -62,8 +72,7 @@ void WimsyJudgeKept(const WimsyCases *cases, uint32_t j, const uint8_t *kept, ui
     ReportCase(SUITE, name, verdict.exact ? CHECK_EXACT : CHECK_POSITION,
                WimsyVerdictPasses(&verdict), WimsyVerdictPasses(&verdict) ? NULL : detail);
     if (WimsyVerdictPasses(&verdict) && !verdict.exact) {
-        ReportNote("wimsy: level %u, frame %u: %s", (unsigned)cases->level,
-                   (unsigned)cases->judged[j], detail);
+        ReportNote("wimsy: %s, frame %u: %s", cases->label, (unsigned)cases->judged[j], detail);
     }
 }
 
@@ -106,9 +115,8 @@ void WimsyReportTimes(const WimsyCases *cases, const WimsyRunTimes *run, const c
                            timed_cases[i].us);
         }
     }
-    char scene[64];
-    snprintf(scene, sizeof(scene), "wimsy: level %u, %s", (unsigned)cases->level,
-             WimsyLevelName(cases->level));
+    char scene[96];
+    snprintf(scene, sizeof(scene), "wimsy: %s, %s", cases->label, WimsyLevelName(cases->level));
     char note[REPORT_NOTE_MAX + 1];
     GameDescribeFramesOf(note, sizeof(note), scene, &times);
     ReportNote("%s", note);

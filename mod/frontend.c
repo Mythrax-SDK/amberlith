@@ -722,6 +722,7 @@ int ModRun(const ModStart *start) {
     }
     const bool timing = !mode.no_timing;
     levels = mode.levels;
+    WimsyShapeAsk(&mode.shape);
     DemoSetFrames(mode.frames);
     DemoSetTiming(timing);
     uint32_t steps = 0;

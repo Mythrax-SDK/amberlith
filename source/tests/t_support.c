@@ -884,6 +884,7 @@ static void CheckReportLine(void) {
 static void CheckLabel(void);
 static void CheckFrames(void);
 static void CheckLevels(void);
+static void CheckShape(void);
 static void CheckVram(void);
 static void CheckMachine(void);
 static void CheckSkipWord(void);
@@ -1220,6 +1221,7 @@ static void CheckLaunchAndMode(void) {
     CheckLabel();
     CheckFrames();
     CheckLevels();
+    CheckShape();
     CheckVram();
     CheckMachine();
     CheckSkipWord();
@@ -1565,6 +1567,137 @@ static void CheckLevels(void) {
 #undef LEVEL_EXPECT
     CHECK_TRUE(SUITE, "each level=<n> adds a level of the Wimsy scene, and a bad one says the "
                       "levels the run has",
+               CHECK_NONE, wrong == 0u, "%u readings wrong, the first: %.80s", (unsigned)wrong,
+               first);
+}
+
+/// The game level's shape, eight keys of the mode file (wimsyref.h, WimsyShape): each takes its
+/// range or its words, a value off them is refused with the one in effect, the line says the shape
+/// and that it is for level 5 when the run does not draw it, and the key carries what is off the
+/// default.
+static void CheckShape(void) {
+    char said[REPORT_NOTE_MAX + 1];
+    char key[JOURNAL_MODE_MAX];
+    uint32_t wrong = 0;
+    const char *first = "none";
+#define SHAPE_EXPECT(condition, what)                                                              \
+    do {                                                                                           \
+        if (!(condition) && wrong++ == 0u) {                                                       \
+            first = (what);                                                                        \
+        }                                                                                          \
+    } while (0)
+
+    const WimsyShape standard = WimsyShapeDefault();
+    const RunMode plain = ModeFromText("quick game level=5");
+    ModeDescribe(said, sizeof(said), &plain, MODE_FAMILIES_PRESENT);
+    SHAPE_EXPECT(memcmp(&plain.shape, &standard, sizeof(standard)) == 0 &&
+                     plain.shape_named == 0u && strstr(said, "shape") == NULL,
+                 "no key: the level as it was made, and the line says nothing of it");
+    SHAPE_EXPECT(standard.value[WIMSY_SHAPE_CROWD] == 384u &&
+                     standard.value[WIMSY_SHAPE_PARTS] == 9u &&
+                     standard.value[WIMSY_SHAPE_SUBMITS] == 1u &&
+                     standard.value[WIMSY_SHAPE_RING] == 1u &&
+                     standard.value[WIMSY_SHAPE_BINDS] == 0u &&
+                     standard.value[WIMSY_SHAPE_MATERIALS] == 4u &&
+                     standard.value[WIMSY_SHAPE_ORDER] == 0u &&
+                     standard.value[WIMSY_SHAPE_TEXTURES] == 0u,
+                 "the defaults");
+
+    // Every key at its least, its most, and with its other word.
+    const RunMode every = ModeFromText("quick game level=5 crowd=0 parts=1 submits=64 ring=4 "
+                                       "binds=changed materials=1 order=model textures=off");
+    ModeDescribe(said, sizeof(said), &every, MODE_FAMILIES_PRESENT);
+    SHAPE_EXPECT(every.shape.value[WIMSY_SHAPE_CROWD] == 0u &&
+                     every.shape.value[WIMSY_SHAPE_PARTS] == 1u &&
+                     every.shape.value[WIMSY_SHAPE_SUBMITS] == 64u &&
+                     every.shape.value[WIMSY_SHAPE_RING] == 4u &&
+                     every.shape.value[WIMSY_SHAPE_BINDS] == WIMSY_BINDS_CHANGED &&
+                     every.shape.value[WIMSY_SHAPE_MATERIALS] == 1u &&
+                     every.shape.value[WIMSY_SHAPE_ORDER] == WIMSY_ORDER_MODEL &&
+                     every.shape.value[WIMSY_SHAPE_TEXTURES] == WIMSY_TEXTURES_OFF &&
+                     every.shape_refused == 0u && every.unknown_count == 0u &&
+                     strstr(said, "; the game level's shape: crowd 0, parts 1, submits 64, ring 4, "
+                                  "binds changed, materials 1, order model, textures off") !=
+                         NULL &&
+                     strstr(said, "which this run") == NULL,
+                 "every key at an end of its range or with its other word");
+    ModeKey(key, sizeof(key), &every);
+    SHAPE_EXPECT(strcmp(key, "binds=changed crowd=0 game level=5 materials=1 order=model "
+                             "parts=1 ring=4 submits=64 textures=off") == 0,
+                 "the key, each word in its place");
+    const RunMode back = ModeFromText(key);
+    SHAPE_EXPECT(memcmp(&back.shape, &every.shape, sizeof(every.shape)) == 0,
+                 "the key read back is the same shape");
+    // A key at its default is no other run: the key leaves it out, the line says it was named.
+    const RunMode named = ModeFromText("quick game level=5 crowd=384 ring=2");
+    ModeKey(key, sizeof(key), &named);
+    ModeDescribe(said, sizeof(said), &named, MODE_FAMILIES_PRESENT);
+    SHAPE_EXPECT(strcmp(key, "game level=5 ring=2") == 0 &&
+                     strstr(said, "; the game level's shape: crowd 384, ring 2") != NULL,
+                 "a key named at its default");
+
+    // Refused, each with the value in effect: the last good one, else the default.
+    static const struct {
+        const char *text;
+        const char *said;
+    } BAD[] = {
+        { "game level=5 crowd=500",
+          "; crowd=500 is not a crowd from 0 to 384: the game level has 384" },
+        { "game level=5 crowd=100 crowd=x",
+          "; crowd=x is not a crowd from 0 to 384: the game level has 100" },
+        { "game level=5 parts=0",
+          "; parts=0 is not a count of draws from 1 to 9: a model is drawn in 9" },
+        { "game level=5 parts=12",
+          "; parts=12 is not a count of draws from 1 to 9: a model is drawn in 9" },
+        { "game level=5 submits=65",
+          "; submits=65 is not a count of lists from 1 to 64: the frame goes in 1" },
+        { "game level=5 submits=01",
+          "; submits=01 is not a count of lists from 1 to 64: the frame goes in 1" },
+        { "game level=5 ring=5",
+          "; ring=5 is not a count of places from 1 to 4: the uniform buffers keep 1 "
+          "address" },
+        { "game level=5 ring=3 ring=0",
+          "; ring=0 is not a count of places from 1 to 4: the uniform buffers keep 3 "
+          "addresses" },
+        { "game level=5 binds=some", "; binds=some is not every or changed: the run has every" },
+        { "game level=5 binds=Changed",
+          "; binds=Changed is not every or changed: the run has every" },
+        { "game level=5 materials=5",
+          "; materials=5 is not a count of programs from 1 to 4: the parts take turns with "
+          "4" },
+        { "game level=5 order=random",
+          "; order=random is not material or model: the run has material" },
+        { "game level=5 textures=", "; textures= is not on or off: the run has on" },
+        { "game level=5 crowd=99999999999999999999",
+          "; crowd=9999999999999999... is not a crowd from 0 to 384: the game level has 384" },
+    };
+    for (size_t i = 0; i < sizeof(BAD) / sizeof(BAD[0]); ++i) {
+        const RunMode bad = ModeFromText(BAD[i].text);
+        ModeDescribe(said, sizeof(said), &bad, MODE_FAMILIES_PRESENT);
+        SHAPE_EXPECT(bad.shape_refused != 0u && bad.unknown_count == 0u &&
+                         strstr(said, BAD[i].said) != NULL,
+                     BAD[i].text);
+    }
+    const RunMode fixed = ModeFromText("game level=5 parts=x parts=3");
+    ModeDescribe(said, sizeof(said), &fixed, MODE_FAMILIES_PRESENT);
+    SHAPE_EXPECT(fixed.shape.value[WIMSY_SHAPE_PARTS] == 3u && fixed.shape_refused == 0u &&
+                     strstr(said, "is not") == NULL,
+                 "a good value after a bad one takes the refusal back");
+
+    // Named for a run that does not draw the game level, or leaves the game family out.
+    const RunMode other = ModeFromText("quick game level=3 crowd=100");
+    ModeDescribe(said, sizeof(said), &other, MODE_FAMILIES_PRESENT);
+    SHAPE_EXPECT(strstr(said, "; the game level's shape: crowd 100, for level 5, which this run "
+                              "does not draw") != NULL,
+                 "a key with no level=5");
+    const RunMode left = ModeFromText("quick net level=5 submits=4");
+    ModeDescribe(said, sizeof(said), &left, MODE_FAMILIES_PRESENT);
+    SHAPE_EXPECT(strstr(said, "; the game level's shape: submits 4, for level 5, in the game "
+                              "family, which this run leaves out") != NULL,
+                 "a key with the game family left out");
+#undef SHAPE_EXPECT
+    CHECK_TRUE(SUITE, "the game level's shape takes each key's range or words, and a bad value "
+                      "says the one in effect",
                CHECK_NONE, wrong == 0u, "%u readings wrong, the first: %.80s", (unsigned)wrong,
                first);
 }
@@ -1989,20 +2122,24 @@ _Static_assert(WIMSY_LEVELS == 6u, "the widest mode below names every level ther
 static void CheckWidestMode(void) {
     static const char WIDEST[] = "quick all audio cpu demo display fatal frames=36000 framework fs "
                                  "game graphics hang hooks images jni kernel level=1 level=2 "
-                                 "level=0 level=4 level=5 level=3 libc listen "
+                                 "level=0 level=4 level=5 level=3 libc listen crowd=383 "
+                                 "parts=1 submits=64 ring=4 binds=changed materials=1 "
+                                 "order=model textures=off "
                                  "machine=scarletnx-android@12345678901234567890123456789012 "
                                  "music net "
                                  "notime nvn pace pad retry service skip=abcdefghijklmnop "
                                  "skip=bcdefghijklmnopq skip=cdefghijklmnopqr "
                                  "skip=defghijklmnopqrs stress unban video vram=1048576";
-    static const char KEY[] = "all audio cpu demo display fatal frames=36000 framework fs game "
+    static const char KEY[] = "all audio binds=changed cpu crowd=383 demo display fatal "
+                              "frames=36000 framework fs game "
                               "graphics hang hooks images jni kernel level=0 level=1 level=2 "
                               "level=3 level=4 level=5 libc listen "
                               "machine=scarletnx-android@12345678901234567890123456789012 "
-                              "music net "
-                              "notime nvn pace pad retry service skip=abcdefghijklmnop "
+                              "materials=1 music net "
+                              "notime nvn order=model pace pad parts=1 retry ring=4 service "
+                              "skip=abcdefghijklmnop "
                               "skip=bcdefghijklmnopq skip=cdefghijklmnopqr skip=defghijklmnopqrs "
-                              "stress unban video vram=1048576";
+                              "stress submits=64 textures=off unban video vram=1048576";
     const RunMode file = ModeFromText(WIDEST);
     char key[MODE_KEY_MAX];
     const size_t key_length = ModeKey(key, sizeof(key), &file);

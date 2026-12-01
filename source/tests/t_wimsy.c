@@ -236,6 +236,10 @@ static DkGpuAddr light_block;
 // them, and the models' uniform buffers and the view, each at one address for the whole run,
 // rewritten by the main thread every frame once the graphics unit is done with the frame before.
 #define VIEW_FLOATS (DK_UNIFORM_BUF_ALIGNMENT / sizeof(float))
+// A ring of places for them, as many as the shape's ring at most, a place each frame's.
+#define RING_MAX WIMSY_RING_MOST
+#define PLACE_BYTES (WIMSY_INSTANCES_MAX * INSTANCE_STRIDE)
+_Static_assert(WIMSY_MATERIALS_MOST <= MATERIALS, "a program for each material the shape takes");
 static DkShader look_fs[MATERIALS];
 static DkImage look_textures[WIMSY_MESH_VARIANTS];
 static uint8_t *stable_cpu;
@@ -244,6 +248,8 @@ static float *stable_view_cpu;
 static DkGpuAddr stable_view_gpu;
 static Semaphore stable_free;
 static uint64_t stable_waited;
+/// The place in the ring each slot's frame wrote its uniform buffers and view to.
+static uint32_t stable_place[SLOTS];
 
 // What the main thread writes for a frame, one slot per frame in flight.
 static GpuVertex *batch_cpu[SLOTS];
@@ -401,16 +407,25 @@ static void WriteSlot(uint32_t slot, uint32_t k) {
     // The frame's smoke, each puff where the frame's number has it.
     WimsyPuffsOf(puff_count, k, puff_cpu[slot]);
     if (game) {
-        // A game's frame: every model worked out, then written where its uniform buffer is for
-        // the whole run, once the graphics unit is done with the frame before, which read them
-        // there. The wait is no part of the main thread's work, and is left out of its time.
+        // A game's frame: every model worked out, then written where its uniform buffers are this
+        // frame. With a ring of one, that is the one place each has for the run, written once the
+        // graphics unit is done with the frame before, which read them there; with a ring of
+        // more, the next of its places, which no frame in flight reads, the main thread at most
+        // one frame ahead. The wait is no part of the main thread's work, and is left out of its
+        // time.
+        const uint32_t ring = WimsyShapeOf()->value[WIMSY_SHAPE_RING];
         instance_count[slot] = WimsyInstancesOf(level, k, frames, instances);
-        const uint64_t from = armGetSystemTick();
-        semaphoreWait(&stable_free);
-        stable_waited = armGetSystemTick() - from;
-        memcpy(stable_view_cpu, game_view, sizeof(game_view));
+        stable_place[slot] = k % ring;
+        if (ring == 1u) {
+            const uint64_t from = armGetSystemTick();
+            semaphoreWait(&stable_free);
+            stable_waited = armGetSystemTick() - from;
+        }
+        memcpy(stable_view_cpu + (size_t)stable_place[slot] * VIEW_FLOATS, game_view,
+               sizeof(game_view));
+        uint8_t *const place = stable_cpu + (size_t)stable_place[slot] * PLACE_BYTES;
         for (uint32_t i = 0; i < instance_count[slot]; ++i) {
-            memcpy(stable_cpu + (size_t)i * INSTANCE_STRIDE, &instances[i], sizeof(instances[i]));
+            memcpy(place + (size_t)i * INSTANCE_STRIDE, &instances[i], sizeof(instances[i]));
         }
         return;
     }
@@ -665,7 +680,9 @@ static void RecordChains(uint32_t slot) {
 /// The uniform buffer the world's draws read the view from: the slot's, or at the game level the
 /// one that stays where it is for the run.
 static DkGpuAddr ViewBlock(uint32_t slot) {
-    return level == WIMSY_LEVEL_GAME ? stable_view_gpu : view_gpu[slot];
+    return level == WIMSY_LEVEL_GAME
+               ? stable_view_gpu + (DkGpuAddr)stable_place[slot] * DK_UNIFORM_BUF_ALIGNMENT
+               : view_gpu[slot];
 }
 
 /// The world's draws, after the models, into the same target: none culled, the floor and the
@@ -778,27 +795,72 @@ static void RecordWorld(uint32_t slot) {
     }
 }
 
-/// The game level's models as a game's renderer draws them: grouped by material, each material's
-/// program bound once, and for each part of each model of that material its vertices, its
-/// uniform buffer, which stays at one address for the run, and its drawing's texture, then the
-/// draw. Buffers and textures that live for the run, bound again at every draw.
+/// The game level's models as a game's renderer draws them, in its shape (wimsyref.h): each
+/// model in `parts` draws, each draw's fragment program one of `materials` taking turns; the
+/// draws material by material, each program bound once, or model by model; at each draw the
+/// model's vertices, its uniform buffer, at this frame's place in the ring, and its drawing's
+/// texture bound again, or with `binds=changed` only what differs from the draw before; and
+/// `submits` lists, the draws split evenly among them, the last the frame's own.
 static void RecordGameModels(uint32_t slot) {
-    for (uint32_t material = 0; material < MATERIALS; ++material) {
-        const DkShader *const programs[] = { &model_vs, &look_fs[material] };
-        dkCmdBufBindShaders(gpu.cmdbuf, DkStageFlag_Vertex | DkStageFlag_Fragment, programs, 2);
+    const WimsyShape *const shape = WimsyShapeOf();
+    const uint32_t parts = shape->value[WIMSY_SHAPE_PARTS];
+    const uint32_t materials = shape->value[WIMSY_SHAPE_MATERIALS];
+    const uint32_t submits = shape->value[WIMSY_SHAPE_SUBMITS];
+    const bool every = shape->value[WIMSY_SHAPE_BINDS] != WIMSY_BINDS_CHANGED;
+    const bool by_model = shape->value[WIMSY_SHAPE_ORDER] == WIMSY_ORDER_MODEL;
+    const bool textured = shape->value[WIMSY_SHAPE_TEXTURES] != WIMSY_TEXTURES_OFF;
+    const uint32_t draws = instance_count[slot] * parts;
+    const DkGpuAddr place = stable_gpu + (DkGpuAddr)stable_place[slot] * PLACE_BYTES;
+    // What the draw before bound, which binds=changed leaves bound.
+    uint32_t bound_program = UINT32_MAX, bound_texture = UINT32_MAX;
+    DkGpuAddr bound_vertices = 0, bound_block = 0;
+    uint32_t drawn = 0, split = 0;
+    for (uint32_t pass = 0; pass < (by_model ? 1u : materials); ++pass) {
         for (uint32_t i = 0; i < instance_count[slot]; ++i) {
             const uint32_t variant = WimsyInstanceVariant(level, i);
-            const DkGpuAddr block = stable_gpu + (DkGpuAddr)i * INSTANCE_STRIDE;
-            for (uint32_t part = material; part < WIMSY_MESH_PARTS; part += MATERIALS) {
-                dkCmdBufBindVtxBuffer(gpu.cmdbuf, 0, model_vertices[variant],
-                                      WIMSY_MESH_VERTICES * (uint32_t)sizeof(ModelVertex));
-                dkCmdBufBindUniformBuffer(gpu.cmdbuf, DkStage_Vertex, 0, block, INSTANCE_STRIDE);
-                dkCmdBufBindTexture(gpu.cmdbuf, DkStage_Fragment, 0,
-                                    dkMakeTextureHandle(IMAGE_LOOK + variant, 0));
-                dkCmdBufDrawIndexed(gpu.cmdbuf, DkPrimitive_Triangles,
-                                    WIMSY_MESH_PART[part].index_count, 1,
-                                    WIMSY_MESH_PART[part].first_index, 0, 0);
+            const DkGpuAddr block = place + (DkGpuAddr)i * INSTANCE_STRIDE;
+            for (uint32_t run = 0; run < parts; ++run) {
+                const uint32_t material = run % materials;
+                if (!by_model && material != pass) {
+                    continue;
+                }
+                if (material != bound_program) {
+                    // Each material's program gives the same light; with no textures, the light
+                    // alone (wimsy_lit*.frag), with them the drawing's texel too (wimsy_look*).
+                    const DkShader *const programs[] = {
+                        &model_vs, textured        ? &look_fs[material]
+                                   : material == 0u ? &lit_fs
+                                                    : &material_fs[material - 1u]
+                    };
+                    dkCmdBufBindShaders(gpu.cmdbuf, DkStageFlag_Vertex | DkStageFlag_Fragment,
+                                        programs, 2);
+                    bound_program = material;
+                }
+                if (every || bound_vertices != model_vertices[variant]) {
+                    dkCmdBufBindVtxBuffer(gpu.cmdbuf, 0, model_vertices[variant],
+                                          WIMSY_MESH_VERTICES * (uint32_t)sizeof(ModelVertex));
+                    bound_vertices = model_vertices[variant];
+                }
+                if (every || bound_block != block) {
+                    dkCmdBufBindUniformBuffer(gpu.cmdbuf, DkStage_Vertex, 0, block,
+                                              INSTANCE_STRIDE);
+                    bound_block = block;
+                }
+                if (textured && (every || bound_texture != variant)) {
+                    dkCmdBufBindTexture(gpu.cmdbuf, DkStage_Fragment, 0,
+                                        dkMakeTextureHandle(IMAGE_LOOK + variant, 0));
+                    bound_texture = variant;
+                }
+                uint32_t first = 0, count = 0;
+                WimsyShapeRun(shape, run, &first, &count);
+                dkCmdBufDrawIndexed(gpu.cmdbuf, DkPrimitive_Triangles, count, 1, first, 0, 0);
                 ++doing.draws;
+                ++drawn;
+                // The lists before the frame's own end where the draws split evenly.
+                while (split + 1u < submits && drawn >= (split + 1u) * draws / submits) {
+                    SubmitPart();
+                    ++split;
+                }
             }
         }
     }
@@ -1072,7 +1134,7 @@ static void RenderMain(void *argument) {
         frame_us[k] = Microseconds(now - previous);
         render_us[k] = Microseconds(worked);
         previous = now + HoldWhilePaused();
-        if (level == WIMSY_LEVEL_GAME) {
+        if (level == WIMSY_LEVEL_GAME && WimsyShapeOf()->value[WIMSY_SHAPE_RING] == 1u) {
             // The graphics unit is done with the frame: its uniform buffers may be rewritten.
             semaphoreSignal(&stable_free);
         }
@@ -1343,12 +1405,11 @@ static bool BringUp(char *why, size_t why_size) {
     WimsyLight *const light = (WimsyLight *)Scratch(DK_UNIFORM_BUF_ALIGNMENT,
                                                     DK_UNIFORM_BUF_ALIGNMENT, &light_block,
                                                     "the light", why, why_size);
-    stable_cpu = (uint8_t *)Scratch(WIMSY_INSTANCES_MAX * INSTANCE_STRIDE, DK_UNIFORM_BUF_ALIGNMENT,
-                                    &stable_gpu, "the uniform buffers kept for the run", why,
-                                    why_size);
-    stable_view_cpu = (float *)Scratch(DK_UNIFORM_BUF_ALIGNMENT, DK_UNIFORM_BUF_ALIGNMENT,
-                                       &stable_view_gpu, "the view kept for the run", why,
-                                       why_size);
+    stable_cpu = (uint8_t *)Scratch(RING_MAX * PLACE_BYTES, DK_UNIFORM_BUF_ALIGNMENT, &stable_gpu,
+                                    "the uniform buffers kept for the run", why, why_size);
+    stable_view_cpu = (float *)Scratch(RING_MAX * DK_UNIFORM_BUF_ALIGNMENT,
+                                       DK_UNIFORM_BUF_ALIGNMENT, &stable_view_gpu,
+                                       "the view kept for the run", why, why_size);
     // The descriptors no frame changes, made once and copied into each slot's set.
     static DkImageDescriptor described[IMAGE_DESCRIPTORS];
     DkSamplerDescriptor *const sampler_descriptor = (DkSamplerDescriptor *)Scratch(

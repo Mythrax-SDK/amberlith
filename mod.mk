@@ -67,7 +67,8 @@ SFILES   := mod/header.s
 UAM_FIXED  := build/uam/uam
 NVN_DKSH   := $(addprefix $(BUILD)/shaders/,fractal.comp.dksh fractal.frag.dksh fullscreen.vert.dksh \
                 fractal_show.frag.dksh wimsy.vert.dksh wimsy_world.vert.dksh common.vert.dksh \
-                flat.frag.dksh wimsy_look_handles.frag.dksh wimsy_look_1_handles.frag.dksh \
+                flat.frag.dksh wimsy_lit.frag.dksh wimsy_lit_1.frag.dksh wimsy_lit_2.frag.dksh \
+                wimsy_lit_3.frag.dksh wimsy_look_handles.frag.dksh wimsy_look_1_handles.frag.dksh \
                 wimsy_look_2_handles.frag.dksh wimsy_look_3_handles.frag.dksh texture_handles.frag.dksh)
 NVN_ASM    := $(BUILD)/shaders/blobs.s
 NVN_HDR    := $(BUILD)/shaders/mod_shaders.h
