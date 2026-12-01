@@ -19,6 +19,7 @@
 #include "../viewer.h"
 #include "../wimsymesh.h"
 #include "../wimsyref.h"
+#include "../wimsyrun.h"
 #include "tests.h"
 
 // The game family's levels: Wimsy drawn as a game draws a character, a level a scene, from the
@@ -241,7 +242,7 @@ static DkGpuAddr square_gpu[SLOTS];
 // What the frames left: their times, what each put on the graphics unit, the render thread's
 // processor time by the kernel's count, and the judged ones' images.
 static uint32_t frame_us[MODE_FRAMES_MAX];
-static uint32_t sorted_us[MODE_FRAMES_MAX];
+static uint32_t scratch_us[3u * MODE_FRAMES_MAX];
 static uint32_t main_us[MODE_FRAMES_MAX];
 static uint32_t render_us[MODE_FRAMES_MAX];
 static uint32_t recording_us[MODE_FRAMES_MAX];
@@ -252,8 +253,8 @@ static uint32_t waited_counted_us[MODE_FRAMES_MAX];
 static uint32_t thread_result;
 /// What the frame being recorded has put on the graphics unit so far.
 static GameFrameWork doing;
-static uint32_t judged[WIMSY_JUDGED];
-static uint32_t judged_count;
+/// The level's cases, its judged frames among them.
+static WimsyCases cases;
 static uint8_t *kept[WIMSY_JUDGED];
 static uint8_t *expected_pixels;
 static uint8_t *pixel_verdicts;
@@ -828,12 +829,7 @@ static void RecordModels(uint32_t slot) {
 
 /// Which judged frame @p k is, or WIMSY_JUDGED when it is none.
 static uint32_t JudgedAt(uint32_t k) {
-    for (uint32_t j = 0; j < judged_count; ++j) {
-        if (judged[j] == k) {
-            return j;
-        }
-    }
-    return WIMSY_JUDGED;
+    return WimsyJudgedIndex(&cases, k);
 }
 
 /// The kernel's count of the render thread's processor time, in system ticks; the first answer
@@ -1497,123 +1493,50 @@ static bool RunFrames(char *why, size_t why_size) {
     return true;
 }
 
-static GameTimeCase time_cases[GAME_TIME_CASES];
-static char time_names[GAME_TIME_CASES][GAME_TIME_NAME_MAX + 16u];
-
-/// The timed cases' names for this level: the game scene's, with the level before them.
-static void NameTimes(void) {
-    (void)GameTimeCases(NULL, frames, time_cases);
-    for (uint32_t i = 0; i < GAME_TIME_CASES; ++i) {
-        snprintf(time_names[i], sizeof(time_names[i]), "level %u, %.*s", (unsigned)level,
-                 (int)GAME_TIME_NAME_MAX, time_cases[i].name);
-    }
-}
-
-/// The timed cases and the notes: frame 0 left out as the warm-up, each measure's cases carrying
-/// its number as their time, as the game scene's do.
+/// The timed cases and the notes, as every frontend that draws a level says them (wimsyrun.h).
 static void Times(void) {
-    static GameTimes times;
-    GameTimesOf(&times, frames, frame_us, main_us, render_us, recording_us, sorted_us);
-    // Present to present again without the judged frames: the copies the judge keeps come after
-    // a judged frame's present, so they are in its time to the next present and no machine's
-    // doing. The frames left keep their own numbers.
-    static uint32_t apart_us[MODE_FRAMES_MAX], apart_frame[MODE_FRAMES_MAX];
-    uint32_t apart = 0;
-    for (uint32_t k = GAME_WARMUP_FRAMES; k < frames; ++k) {
-        if (JudgedAt(k) >= WIMSY_JUDGED) {
-            apart_us[apart] = frame_us[k];
-            apart_frame[apart++] = k;
-        }
-    }
-    GameFrameStatsOf(apart_us, 0u, apart, sorted_us, &times.present);
-    if (apart != 0u) {
-        times.present.longest_at = apart_frame[times.present.longest_at];
-        for (uint32_t i = 0; i < times.present.hitches && i < GAME_HITCHES_LISTED; ++i) {
-            times.present.hitch_at[i] = apart_frame[times.present.hitch_at[i]];
-        }
-    }
-    const uint32_t timed = GameTimeCases(&times, frames, time_cases);
-    char detail[160];
-    snprintf(detail, sizeof(detail), "%u frames past the warm-up; %u of %u presented",
-             (unsigned)timed, (unsigned)render.presented, (unsigned)frames);
-    for (uint32_t i = 0; i < GAME_TIME_CASES; ++i) {
-        if (timed == 0u) {
-            ReportSkip(SUITE, time_names[i], REPORT_REASON_DEPENDS,
-                       "the run's one frame is the warm-up, which the times leave out");
-        } else if (ReportStart(SUITE, time_names[i])) {
-            ReportCaseTime(SUITE, time_names[i], CHECK_NONE, render.presented == frames, detail,
-                           time_cases[i].us);
-        }
-    }
-    char scene[64];
-    snprintf(scene, sizeof(scene), "wimsy: level %u, %s", (unsigned)level, WimsyLevelName(level));
-    char note[REPORT_NOTE_MAX + 1];
-    GameDescribeFramesOf(note, sizeof(note), scene, &times);
-    ReportNote("%s", note);
-    GameDescribePartsOf(note, sizeof(note), scene, &times);
-    ReportNote("%s; the %u copies the judge keeps, each after its frame's present, took %u us at "
-               "most, and those frames' present to present is left out",
-               note, (unsigned)render.copied, (unsigned)render.copy_longest);
-    static GameWorkDone done;
-    GameWorkDoneOf(&done, frames, frame_work, thread_result, thread_us, waited_us,
-                   waited_counted_us, sorted_us);
-    GameDescribeWorkDoneOf(note, sizeof(note), scene, &times, &done);
-    ReportNote("%s", note);
+    const WimsyRunTimes run = {
+        .present_us = frame_us,
+        .main_us = main_us,
+        .render_us = render_us,
+        .recording_us = recording_us,
+        .work = frame_work,
+        .thread_result = thread_result,
+        .thread_us = thread_us,
+        .waited_us = waited_us,
+        .waited_counted_us = waited_counted_us,
+        .presented = render.presented,
+        .copied = render.copied,
+        .copy_longest = render.copy_longest,
+        .scratch = scratch_us,
+    };
+    WimsyReportTimes(&cases, &run, NULL);
 }
 
 /// One judged frame's case: the kept image held to the reference, its picture the judge's own.
-static void JudgeFrame(const char *name, uint32_t j) {
-    if (!ReportStart(SUITE, name)) {
-        return;
-    }
-    WimsyVerdict verdict;
-    WimsyJudge(level, judged[j], frames, kept[j], expected_pixels, pixel_verdicts, &verdict);
-    (void)PictureBeginOwn(WIMSY_WIDTH, WIMSY_HEIGHT, PICTURE_COLOUR, kept[j], expected_pixels,
-                          pixel_verdicts);
-    char detail[400];
-    WimsyDescribeVerdict(detail, sizeof(detail), &verdict);
-    // Bit for bit where every range is one value; elsewhere the samples on an edge may fall
-    // either way and a colour is held to a range.
-    ReportCase(SUITE, name, verdict.exact ? CHECK_EXACT : CHECK_POSITION,
-               WimsyVerdictPasses(&verdict), WimsyVerdictPasses(&verdict) ? NULL : detail);
-    if (WimsyVerdictPasses(&verdict) && !verdict.exact) {
-        ReportNote("wimsy: level %u, frame %u: %s", (unsigned)level, (unsigned)judged[j], detail);
-    }
+static void JudgeFrame(uint32_t j) {
+    WimsyJudgeKept(&cases, j, kept[j], expected_pixels, pixel_verdicts);
 }
 
 static void RunLevel(void) {
     on_screen = false;
     last_shown = NULL;
-    static char bring_up[96];
-    static char frames_name[96];
-    static char judged_names[WIMSY_JUDGED][96];
-    static char peek_name[112];
-    snprintf(peek_name, sizeof(peek_name),
-             "level %u: the processor reads what a compute program stored, on each of %u frames",
-             (unsigned)level, (unsigned)frames);
-    snprintf(bring_up, sizeof(bring_up),
-             "level %u, %s: a graphics device and a way to the display come up", (unsigned)level,
-             WimsyLevelName(level));
-    snprintf(frames_name, sizeof(frames_name), "level %u: %u frames are drawn and presented",
-             (unsigned)level, (unsigned)frames);
-    judged_count = WimsyJudgedFrames(frames, judged);
-    for (uint32_t j = 0; j < judged_count; ++j) {
-        snprintf(judged_names[j], sizeof(judged_names[j]),
-                 "level %u, frame %u of %u is what the processor works out", (unsigned)level,
-                 (unsigned)judged[j], (unsigned)frames);
-    }
-    NameTimes();
+    WimsyCasesOf(&cases, level, frames);
+    const char *const bring_up = cases.bring_up;
+    const char *const frames_name = cases.frames_name;
+    const char *const peek_name = cases.peek;
+    const uint32_t judged_count = cases.judged_count;
     const char *after[2u + WIMSY_JUDGED + GAME_TIME_CASES];
     size_t after_count = 0;
     after[after_count++] = frames_name;
     for (uint32_t j = 0; j < judged_count; ++j) {
-        after[after_count++] = judged_names[j];
+        after[after_count++] = cases.judged_names[j];
     }
     if (level >= 3u) {
         after[after_count++] = peek_name;
     }
     for (uint32_t i = 0; timing && i < GAME_TIME_CASES; ++i) {
-        after[after_count++] = time_names[i];
+        after[after_count++] = cases.times[i];
     }
 
     const char *depends = NULL;
@@ -1676,17 +1599,17 @@ static void RunLevel(void) {
                      (unsigned)frames);
             ReportSkip(SUITE, frames_name, REPORT_REASON_ASKED, said);
             for (uint32_t j = 0; j < judged_count; ++j) {
-                if (judged[j] < drawn && kept[j] != NULL) {
-                    JudgeFrame(judged_names[j], j);
+                if (cases.judged[j] < drawn && kept[j] != NULL) {
+                    JudgeFrame(j);
                 } else {
-                    ReportSkip(SUITE, judged_names[j], REPORT_REASON_ASKED, said);
+                    ReportSkip(SUITE, cases.judged_names[j], REPORT_REASON_ASKED, said);
                 }
             }
             if (level >= 3u) {
                 ReportSkip(SUITE, peek_name, REPORT_REASON_ASKED, said);
             }
             for (uint32_t i = 0; timing && i < GAME_TIME_CASES; ++i) {
-                ReportSkip(SUITE, time_names[i], REPORT_REASON_ASKED, said);
+                ReportSkip(SUITE, cases.times[i], REPORT_REASON_ASKED, said);
             }
             after_count = 0;
         } else {
@@ -1703,11 +1626,11 @@ static void RunLevel(void) {
             if (whole) {
                 for (uint32_t j = 0; j < judged_count; ++j) {
                     if (free_camera && level >= 3u) {
-                        ReportSkip(SUITE, judged_names[j], REPORT_REASON_ASKED,
+                        ReportSkip(SUITE, cases.judged_names[j], REPORT_REASON_ASKED,
                                    "the camera was the person's, by the pause menu's row: no "
                                    "frame of the run is the walk's");
                     } else {
-                        JudgeFrame(judged_names[j], j);
+                        JudgeFrame(j);
                     }
                 }
                 if (level >= 3u && ReportStart(SUITE, peek_name)) {

@@ -63,6 +63,7 @@ source/musicscore.c
 source/tex8kref.c
 source/wimsymesh.c
 source/wimsyref.c
+source/wimsyrun.c
 source/fractalref.c
 source/demoref.c
 source/fixedref.c
