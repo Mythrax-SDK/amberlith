@@ -163,9 +163,9 @@ nothing the longest does not. From 100 it leaves the slowest frame in a hundred 
 Three notes give the rest, the frames', the parts' and what each frame put on the graphics unit:
 
 ```json
-{"type":"note","text":"game: 600 frames in 10.07 s; frame 0, the warm-up, left out of the times (103895 us present to present, 365 us the main thread's part, 100599 us the render thread's); the 599 past it; present to present: mean 16642 us, 99th percentile 17192 us, longest 30548 us at frame 152, none over 33333 us, two frames at 60 Hz"}
-{"type":"note","text":"game: past the warm-up; the main thread's part: mean 187 us, 99th percentile 311 us, longest 362 us at frame 153; the render thread's part, the graphics unit's in it: mean 1132 us, 99th percentile 1882 us, longest 7287 us at frame 152; the audio thread waited for 2016 renderer frames, the longest wait 11023 us, 1 over 10000 us; the file thread made 600 reads of 64 KiB, the longest 50 us"}
-{"type":"note","text":"game: what each frame put on the graphics unit past the warm-up: 1027 draws, 0 dispatches and 1 submission; 293 ns a draw recording and submitting, 809 ns a draw waiting for the graphics unit after the last submission (the render thread's part less its recording, mean 831 us); the kernel's count of the render thread's processor time moved 497769 us over the 497769 us it waited for the graphics unit running nothing, so it is the clock's and not the thread's, and is left out"}
+{"type":"note","text":"game: 600 frames in 0.94 s; frame 0, the warm-up, left out of the times (12873 us present to present, 378 us the main thread's part, 11216 us the render thread's); the 599 past it; present to present: mean 1541 us, 99th percentile 1778 us, longest 5062 us at frame 1, none over 33333 us, two frames at 60 Hz"}
+{"type":"note","text":"game: past the warm-up; the main thread's part: mean 227 us, 99th percentile 329 us, longest 682 us at frame 3; the render thread's part, the graphics unit's in it: mean 1422 us, 99th percentile 1670 us, longest 4917 us at frame 1; of it, its recording and submitting: mean 36 us, 99th percentile 43 us, longest 52 us at frame 1; the audio thread waited for 188 renderer frames, the longest wait 5285 us, 0 over 10000 us; the file thread made 600 reads of 64 KiB, the longest 41 us"}
+{"type":"note","text":"game: what each frame put on the graphics unit past the warm-up: 1027 draws, 0 dispatches and 1 submission; 35 ns a draw recording and submitting, 1350 ns a draw waiting for the graphics unit after the last submission (the render thread's part less its recording, mean 1386 us); the kernel's count of the render thread's processor time moved 830157 us over the 830077 us it waited for the graphics unit running nothing, so it is the clock's and not the thread's, and is left out"}
 ```
 
 The third note counts what the render thread recorded in each frame: its draws, its compute dispatches
@@ -180,8 +180,10 @@ waits for the graphics unit, when the thread ran nothing: a kernel whose count m
 waits by half of them or more counts the clock and not the thread, and the note says so with both
 numbers and leaves the count out, as ScarletNX's does.
 
-Those are ScarletNX's, headless on RADV: every frame at the display's period but frame 152, which
-missed one, and the two parts together under a tenth of the period.
+Those are ScarletNX 318bc45's, headless on an RX 6700 XT with RADV and no FPS limit, so present to
+present is each frame's own time rather than the display's period. Nearly all of it is the render
+thread's part, and nearly all of that its wait for the graphics unit after a recording of 36 us: the
+runtime's work on the frame's 1,027 draws and the graphics unit's.
 
 A frame over 33333 us is a hitch: more than two frames at 60 Hz, a stutter a player sees. The first
 note names the first eight by number and counts the rest; the longest frame is the case a baseline
