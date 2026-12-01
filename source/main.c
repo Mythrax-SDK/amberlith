@@ -811,6 +811,7 @@ int main(int argc, char **argv) {
     WimsySetFrames(mode.frames);
     WimsySetTiming(timing);
     WimsySetLevels(mode.levels);
+    WimsyShapeAsk(&mode.shape);
     DemoSetFrames(mode.frames);
     DemoSetTiming(timing);
     Tex8kSetTiming(timing);

@@ -7,6 +7,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "wimsyref.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -102,11 +104,16 @@ extern "C" {
 ///             when named, and `all` leaves it out: its numbers want a machine doing nothing
 ///             else, and it adds two minutes to a run.
 ///
-/// Eight that are not words. `level=<n>`, a level of the game family's Wimsy scene (wimsyref.h),
-/// a whole number from 0 to WIMSY_LEVELS - 1, one word a level: the run draws each level named
-/// and none without one; anything else is refused and said in the mode line with the levels in
-/// effect. `vram=<MiB>`, the graphics memory the machine has, as its runner read
-/// it, a whole number of MiB from 1 to MODE_VRAM_MAX: with less than TEX8K_VRAM_MIB (tex8kref.h)
+/// Eight that are not words, and the game level's shape. `level=<n>`, a level of the game family's
+/// Wimsy scene (wimsyref.h), a whole number from 0 to WIMSY_LEVELS - 1, one word a level: the run
+/// draws each level named and none without one; anything else is refused and said in the mode
+/// line with the levels in effect. `crowd=`, `parts=`, `submits=`, `ring=`, `binds=`,
+/// `materials=`, `order=` and `textures=`, the game level's shape (WimsyShape): a value in the
+/// key's range, or one of its words, the last good one in effect; anything else is refused and
+/// said in the mode line with the value in effect (WimsyShapeRefusal), and the line says the
+/// shape the run has, and that it is for level 5 when the run does not draw it. `vram=<MiB>`, the
+/// graphics memory the machine has, as its runner read it, a whole number of MiB from 1 to
+/// MODE_VRAM_MAX: with less than TEX8K_VRAM_MIB (tex8kref.h)
 /// the tex8k suite's textures are not tried, each device's case skipped as unavailable; without
 /// the word they run, as on the console; anything else is refused and said in the mode line with
 /// the number in effect. `frames=<n>`, the frames the game scene and the demos run, a whole
@@ -215,10 +222,10 @@ typedef enum {
 
 /// Room for every word ModeKey writes with all of them on, `frames=` and `vram=` at their widest,
 /// `machine=` with a name and a version as long as they may be, MODE_SKIPS_MAX `skip=` words at
-/// their longest, six `level=` words, `demo`, `music` and `pace`, 384 characters: the support
-/// suite holds the widest to it, and the journal's fields are sized from it (journal.h,
-/// JOURNAL_MODE_MAX).
-#define MODE_KEY_MAX 392u
+/// their longest, six `level=` words, every key of the game level's shape off its default at its
+/// widest, `demo`, `music` and `pace`, 471 characters: the support suite holds the widest to it,
+/// and the journal's fields are sized from it (journal.h, JOURNAL_MODE_MAX).
+#define MODE_KEY_MAX 480u
 
 /// How many `skip=<suite>` words a mode file may have, and the longest suite name one takes: every
 /// suite Amberlith has fits, the longest today twelve characters.
@@ -246,6 +253,8 @@ typedef struct {
 #define MODE_FRAMES_QUOTED 16u
 /// How much of a refused `level=` value the mode line quotes.
 #define MODE_LEVEL_QUOTED 8u
+/// How much of a refused value of a key of the game level's shape the mode line quotes.
+#define MODE_SHAPE_QUOTED 16u
 /// The most `vram=` takes, a TiB in MiB, and how much of a refused value the mode line quotes.
 #define MODE_VRAM_MAX 1048576u
 #define MODE_VRAM_QUOTED 16u
@@ -355,6 +364,14 @@ typedef struct {
     bool level_was_refused;
     char level_refused[MODE_LEVEL_QUOTED + 1u];
     bool level_refused_cut;
+    /// The game level's shape (wimsyref.h): each key's value, its default where the file names
+    /// none, else the last good one; bit k for each key the file named; and bit k for each key
+    /// whose last value was refused, as written and cut to fit, for the mode line.
+    WimsyShape shape;
+    uint32_t shape_named;
+    uint32_t shape_refused;
+    uint32_t shape_cut;
+    char shape_quoted[WIMSY_SHAPE_KEYS][MODE_SHAPE_QUOTED + 1u];
     /// `vram=<MiB>`: the machine's graphics memory when the file has a good one, the last of
     /// several, and nought when it has none, which holds no texture back.
     uint32_t vram;

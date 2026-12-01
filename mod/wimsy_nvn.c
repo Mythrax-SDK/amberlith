@@ -50,7 +50,9 @@ static const char *const SUITE = "wimsy";
 #define STAGING_BYTES (4u * 1024u * 1024u)
 // What the models read: a uniform buffer a model, each where the device lets one start.
 #define INSTANCE_STRIDE 0x100u
-#define MATERIALS 4u
+#define MATERIALS WIMSY_MATERIALS_MOST
+// The places a model's uniform buffer and the view take turns with, a frame's at the next.
+#define PLACE_BYTES ((size_t)WIMSY_INSTANCES_MAX * INSTANCE_STRIDE)
 #define ACQUIRE_WAIT_NANOSECONDS 10000000000ull
 
 _Static_assert(sizeof(WimsyInstance) <= INSTANCE_STRIDE,
@@ -73,7 +75,8 @@ typedef struct {
 
 enum {
     PROGRAM_LOOK, // the four materials, PROGRAM_LOOK + m
-    PROGRAM_WORLD_TEXTURED = PROGRAM_LOOK + MATERIALS,
+    PROGRAM_LIT = PROGRAM_LOOK + MATERIALS, // the same with no texture, `textures=off`
+    PROGRAM_WORLD_TEXTURED = PROGRAM_LIT + MATERIALS,
     PROGRAM_WORLD_FLAT,
     PROGRAM_SHOW,
     PROGRAMS,
@@ -345,11 +348,20 @@ static bool Program(int index, const uint8_t *vertex, size_t vertex_bytes, const
 
 /// Begins a recording on the whole of the command buffer's memory again: a game's driver never
 /// takes it back by itself, and each frame here waits for the graphics unit, so it is free.
+static void ContinueRecording(void);
+
 static void BeginRecording(void) {
     const NvnProcs *const n = &g_wimsy.nvn;
     n->nvnCommandBufferAddCommandMemory(&g_wimsy.command, &g_wimsy.command_pool.pool, 0,
                                         COMMAND_BYTES);
     n->nvnCommandBufferAddControlMemory(&g_wimsy.command, g_wimsy.control, CONTROL_BYTES);
+    ContinueRecording();
+}
+
+/// Begins another recording of the same frame in what is left of the memory, which the lists the
+/// frame handed over before it still hold until the graphics unit has run them.
+static void ContinueRecording(void) {
+    const NvnProcs *const n = &g_wimsy.nvn;
     n->nvnCommandBufferBeginRecording(&g_wimsy.command);
     n->nvnCommandBufferSetTexturePool(&g_wimsy.command, &g_wimsy.texture_pool);
     n->nvnCommandBufferSetSamplerPool(&g_wimsy.command, &g_wimsy.sampler_pool);
@@ -460,7 +472,7 @@ static bool DeviceUp(char *why, size_t why_size) {
     // The data: the uniform buffers kept for the run, the light, the models' vertices and
     // indices, the world's, the quad shown, the staging and a frame read back.
     const size_t data_bytes =
-        (size_t)WIMSY_INSTANCES_MAX * INSTANCE_STRIDE + 3u * 0x100u +
+        WIMSY_RING_MOST * (PLACE_BYTES + 0x100u) + 2u * 0x100u +
         WIMSY_MESH_VARIANTS * RoundUp(WIMSY_MESH_VERTICES * sizeof(ModelVertex), 0x100u) +
         RoundUp(WIMSY_MESH_INDICES * sizeof(uint16_t), 0x100u) +
         RoundUp(WIMSY_WORLD_VERTICES_MAX * sizeof(WimsyWorldVertex), 0x100u) + 0x100u +
@@ -650,9 +662,9 @@ static bool TexturesUp(char *why, size_t why_size) {
 /// The data that lives for the run: the models' vertices and indices, the world's, the quad
 /// shown and the light, and where each frame's uniform buffers and view stay.
 static bool DataUp(char *why, size_t why_size) {
-    if (!Data((size_t)WIMSY_INSTANCES_MAX * INSTANCE_STRIDE, &g_wimsy.instances_at,
+    if (!Data(WIMSY_RING_MOST * PLACE_BYTES, &g_wimsy.instances_at,
               "the uniform buffers kept for the run", why, why_size) ||
-        !Data(0x100u, &g_wimsy.view_at, "the view", why, why_size) ||
+        !Data(WIMSY_RING_MOST * 0x100u, &g_wimsy.view_at, "the view", why, why_size) ||
         !Data(0x100u, &g_wimsy.light_at, "the light", why, why_size) ||
         !Data(WIMSY_MESH_INDICES * sizeof(uint16_t), &g_wimsy.indices_at, "the model's indices",
               why, why_size) ||
@@ -727,6 +739,14 @@ static bool Up(char *why, size_t why_size) {
           (size_t)wimsy_look_2_handles_frag_dksh_size, "the third material's program" },
         { wimsy_vert_dksh, (size_t)wimsy_vert_dksh_size, wimsy_look_3_handles_frag_dksh,
           (size_t)wimsy_look_3_handles_frag_dksh_size, "the fourth material's program" },
+        { wimsy_vert_dksh, (size_t)wimsy_vert_dksh_size, wimsy_lit_frag_dksh,
+          (size_t)wimsy_lit_frag_dksh_size, "the first material's program with no texture" },
+        { wimsy_vert_dksh, (size_t)wimsy_vert_dksh_size, wimsy_lit_1_frag_dksh,
+          (size_t)wimsy_lit_1_frag_dksh_size, "the second material's program with no texture" },
+        { wimsy_vert_dksh, (size_t)wimsy_vert_dksh_size, wimsy_lit_2_frag_dksh,
+          (size_t)wimsy_lit_2_frag_dksh_size, "the third material's program with no texture" },
+        { wimsy_vert_dksh, (size_t)wimsy_vert_dksh_size, wimsy_lit_3_frag_dksh,
+          (size_t)wimsy_lit_3_frag_dksh_size, "the fourth material's program with no texture" },
         { wimsy_world_vert_dksh, (size_t)wimsy_world_vert_dksh_size, texture_handles_frag_dksh,
           (size_t)texture_handles_frag_dksh_size, "the world's textured program" },
         { wimsy_world_vert_dksh, (size_t)wimsy_world_vert_dksh_size, flat_frag_dksh,
@@ -839,34 +859,95 @@ static void BindStates(int samples) {
     n->nvnCommandBufferBindMultisampleState(list, &multisample);
 }
 
-/// The frame's models, as the plain program's game level draws them (tests/t_wimsy.c,
-/// RecordGameModels): grouped by material, each part of each model its vertices, its uniform
-/// buffer and its drawing's texture bound again, then the draw.
-static void RecordModels(uint32_t count, GameFrameWork *doing) {
+/// The models' pass, its target of four samples and its depth bound and every state a list of a
+/// game's NVN starts with none of said: at the frame's start, and again in each list the frame's
+/// draws are split into.
+static void BeginModels(void) {
     const NvnProcs *const n = &g_wimsy.nvn;
     NVNcommandBuffer *const list = &g_wimsy.command;
+    const NVNtexture *const colours[1] = { &g_wimsy.colour };
+    n->nvnCommandBufferSetRenderTargets(list, 1, colours, NULL, &g_wimsy.depth, NULL);
+    BindStates(4);
+    BindDepth(true, true);
+    BindPolygon(NVN_FACE_BACK, false);
     BindVertexLayout(true);
     n->nvnCommandBufferBindUniformBuffer(list, NVN_SHADER_STAGE_FRAGMENT, 0, Gpu(g_wimsy.light_at),
                                          0x100u);
-    for (uint32_t material = 0; material < MATERIALS; ++material) {
-        n->nvnCommandBufferBindProgram(list, &g_wimsy.programs[PROGRAM_LOOK + (int)material],
-                                       NVN_SHADER_STAGE_VERTEX_BIT | NVN_SHADER_STAGE_FRAGMENT_BIT);
+}
+
+/// The frame's models in the game level's shape, as the plain program's game level draws them
+/// (tests/t_wimsy.c, RecordGameModels): each model in `parts` draws taking turns with `materials`
+/// programs, material by material or model by model, each draw's vertices, uniform buffer, at
+/// @p place in the ring, and drawing's texture bound again or only when changed, and the draws
+/// split evenly among `submits` lists, the last the frame's own. A list after the first starts
+/// with no state, so it binds the pass and everything a draw reads again.
+static void RecordModels(uint32_t count, uint32_t place, GameFrameWork *doing) {
+    const NvnProcs *const n = &g_wimsy.nvn;
+    NVNcommandBuffer *const list = &g_wimsy.command;
+    const WimsyShape *const shape = WimsyShapeOf();
+    const uint32_t parts = shape->value[WIMSY_SHAPE_PARTS];
+    const uint32_t materials = shape->value[WIMSY_SHAPE_MATERIALS];
+    const uint32_t submits = shape->value[WIMSY_SHAPE_SUBMITS];
+    const bool every = shape->value[WIMSY_SHAPE_BINDS] != WIMSY_BINDS_CHANGED;
+    const bool by_model = shape->value[WIMSY_SHAPE_ORDER] == WIMSY_ORDER_MODEL;
+    const bool textured = shape->value[WIMSY_SHAPE_TEXTURES] != WIMSY_TEXTURES_OFF;
+    const uint32_t draws = count * parts;
+    const NVNbufferAddress blocks =
+        Gpu(g_wimsy.instances_at) + (NVNbufferAddress)place * PLACE_BYTES;
+    uint32_t bound_program = UINT32_MAX, bound_texture = UINT32_MAX;
+    NVNbufferAddress bound_vertices = 0, bound_block = 0;
+    uint32_t drawn = 0, split = 0;
+    BeginModels();
+    for (uint32_t pass = 0; pass < (by_model ? 1u : materials); ++pass) {
         for (uint32_t i = 0; i < count; ++i) {
             const uint32_t variant = WimsyInstanceVariant(WIMSY_LEVEL_GAME, i);
-            const NVNbufferAddress block =
-                Gpu(g_wimsy.instances_at) + (NVNbufferAddress)i * INSTANCE_STRIDE;
-            for (uint32_t part = material; part < WIMSY_MESH_PARTS; part += MATERIALS) {
-                n->nvnCommandBufferBindVertexBuffer(list, 0, Gpu(g_wimsy.vertices_at[variant]),
-                                                    WIMSY_MESH_VERTICES * sizeof(ModelVertex));
-                n->nvnCommandBufferBindUniformBuffer(list, NVN_SHADER_STAGE_VERTEX, 0, block,
-                                                     INSTANCE_STRIDE);
-                n->nvnCommandBufferBindTexture(list, NVN_SHADER_STAGE_FRAGMENT, 0,
-                                               g_wimsy.handles[TEXTURE_LOOK + (int)variant]);
-                n->nvnCommandBufferDrawElements(
-                    list, NVN_DRAW_PRIMITIVE_TRIANGLES, NVN_INDEX_TYPE_UNSIGNED_SHORT,
-                    (int)WIMSY_MESH_PART[part].index_count,
-                    Gpu(g_wimsy.indices_at) + WIMSY_MESH_PART[part].first_index * sizeof(uint16_t));
+            const NVNbufferAddress block = blocks + (NVNbufferAddress)i * INSTANCE_STRIDE;
+            const NVNbufferAddress vertices = Gpu(g_wimsy.vertices_at[variant]);
+            for (uint32_t run = 0; run < parts; ++run) {
+                const uint32_t material = run % materials;
+                if (!by_model && material != pass) {
+                    continue;
+                }
+                if (material != bound_program) {
+                    n->nvnCommandBufferBindProgram(
+                        list,
+                        &g_wimsy.programs[(textured ? PROGRAM_LOOK : PROGRAM_LIT) + (int)material],
+                        NVN_SHADER_STAGE_VERTEX_BIT | NVN_SHADER_STAGE_FRAGMENT_BIT);
+                    bound_program = material;
+                }
+                if (every || bound_vertices != vertices) {
+                    n->nvnCommandBufferBindVertexBuffer(list, 0, vertices,
+                                                        WIMSY_MESH_VERTICES * sizeof(ModelVertex));
+                    bound_vertices = vertices;
+                }
+                if (every || bound_block != block) {
+                    n->nvnCommandBufferBindUniformBuffer(list, NVN_SHADER_STAGE_VERTEX, 0, block,
+                                                         INSTANCE_STRIDE);
+                    bound_block = block;
+                }
+                if (textured && (every || bound_texture != variant)) {
+                    n->nvnCommandBufferBindTexture(list, NVN_SHADER_STAGE_FRAGMENT, 0,
+                                                   g_wimsy.handles[TEXTURE_LOOK + (int)variant]);
+                    bound_texture = variant;
+                }
+                uint32_t first = 0, indices = 0;
+                WimsyShapeRun(shape, run, &first, &indices);
+                n->nvnCommandBufferDrawElements(list, NVN_DRAW_PRIMITIVE_TRIANGLES,
+                                                NVN_INDEX_TYPE_UNSIGNED_SHORT, (int)indices,
+                                                Gpu(g_wimsy.indices_at) + first * sizeof(uint16_t));
                 ++doing->draws;
+                ++drawn;
+                while (split + 1u < submits && drawn >= (split + 1u) * draws / submits) {
+                    // A list of the frame's handed over with no wait, and the next begun.
+                    if (Hand("a part of a frame")) {
+                        ++doing->submissions;
+                    }
+                    ContinueRecording();
+                    BeginModels();
+                    bound_program = bound_texture = UINT32_MAX;
+                    bound_vertices = bound_block = 0;
+                    ++split;
+                }
             }
         }
     }
@@ -874,7 +955,7 @@ static void RecordModels(uint32_t count, GameFrameWork *doing) {
 
 /// The world's draws, after the models, none culled: the floor and the lane through their
 /// textures, every level of detail of them, the marks with their bias.
-static void RecordWorld(GameFrameWork *doing) {
+static void RecordWorld(uint32_t place, GameFrameWork *doing) {
     const NvnProcs *const n = &g_wimsy.nvn;
     NVNcommandBuffer *const list = &g_wimsy.command;
     BindVertexLayout(false);
@@ -892,8 +973,8 @@ static void RecordWorld(GameFrameWork *doing) {
                 list, NVN_SHADER_STAGE_FRAGMENT, 0,
                 g_wimsy.world_handle[draw->material == WIMSY_MATERIAL_FLOOR ? 0 : 1]);
         }
-        n->nvnCommandBufferBindUniformBuffer(list, NVN_SHADER_STAGE_VERTEX, 0, Gpu(g_wimsy.view_at),
-                                             0x100u);
+        const NVNbufferAddress view = Gpu(g_wimsy.view_at) + (NVNbufferAddress)place * 0x100u;
+        n->nvnCommandBufferBindUniformBuffer(list, NVN_SHADER_STAGE_VERTEX, 0, view, 0x100u);
         const bool biased = draw->material == WIMSY_MATERIAL_MARK;
         BindPolygon(NVN_FACE_NONE, biased);
         n->nvnCommandBufferSetPolygonOffsetClamp(list, biased ? WIMSY_MARK_BIAS_SLOPE : 0.0f,
@@ -909,7 +990,7 @@ static void RecordWorld(GameFrameWork *doing) {
 /// window image @p image. Its parts are timed as the plain program's are, from @p began, the
 /// image in hand.
 static void DrawFrame(uint32_t k, int image, uint64_t began, uint64_t thread_began,
-                      uint32_t count) {
+                      uint32_t count, uint32_t place) {
     const NvnProcs *const n = &g_wimsy.nvn;
     NVNcommandBuffer *const list = &g_wimsy.command;
     GameFrameWork doing = { 0u, 0u, 0u };
@@ -917,17 +998,13 @@ static void DrawFrame(uint32_t k, int image, uint64_t began, uint64_t thread_beg
     // The processor rewrote the uniform buffers after the graphics unit last read them.
     n->nvnCommandBufferBarrier(list, NVN_BARRIER_INVALIDATE_SHADER_BIT |
                                          NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-    const NVNtexture *const colours[1] = { &g_wimsy.colour };
-    n->nvnCommandBufferSetRenderTargets(list, 1, colours, NULL, &g_wimsy.depth, NULL);
-    BindStates(4);
+    BeginModels();
     const float clear[4] = { (float)WIMSY_CLEAR[0] / 255.0f, (float)WIMSY_CLEAR[1] / 255.0f,
                              (float)WIMSY_CLEAR[2] / 255.0f, (float)WIMSY_CLEAR[3] / 255.0f };
     n->nvnCommandBufferClearColor(list, 0, clear, NVN_CLEAR_COLOR_MASK_RGBA);
     n->nvnCommandBufferClearDepthStencil(list, 1.0f, 1, 0, 0);
-    BindDepth(true, true);
-    BindPolygon(NVN_FACE_BACK, false);
-    RecordModels(count, &doing);
-    RecordWorld(&doing);
+    RecordModels(count, place, &doing);
+    RecordWorld(place, &doing);
     // The samples resolved into the target the frame is judged in, then the target drawn onto
     // the window's image, a pixel a pixel.
     n->nvnCommandBufferBarrier(list, NVN_BARRIER_ORDER_FRAGMENTS_BIT);
@@ -1055,12 +1132,14 @@ static Ran RunFrames(const WimsyCases *cases, uint8_t *const kept[WIMSY_JUDGED])
         // The main thread's part: the frame worked out and written where its buffers stay. The
         // graphics unit finished the frame before, which read them, as this one starts.
         const uint64_t main_began = armGetSystemTick();
+        // At this frame's place in the ring: with one place, where the frame before's were.
+        const uint32_t place = k % WimsyShapeOf()->value[WIMSY_SHAPE_RING];
         const uint32_t count = WimsyInstancesOf(WIMSY_LEVEL_GAME, k, frames, instances);
         WimsyViewOf(WIMSY_LEVEL_GAME, k, frames, view);
-        memcpy(g_wimsy.data + g_wimsy.view_at, view, sizeof(view));
+        memcpy(g_wimsy.data + g_wimsy.view_at + (size_t)place * 0x100u, view, sizeof(view));
+        uint8_t *const at = g_wimsy.data + g_wimsy.instances_at + (size_t)place * PLACE_BYTES;
         for (uint32_t i = 0; i < count; ++i) {
-            memcpy(g_wimsy.data + g_wimsy.instances_at + (size_t)i * INSTANCE_STRIDE, &instances[i],
-                   sizeof(instances[i]));
+            memcpy(at + (size_t)i * INSTANCE_STRIDE, &instances[i], sizeof(instances[i]));
         }
         main_us[k] = Microseconds(armGetSystemTick() - main_began);
         const int image = Acquire();
@@ -1071,7 +1150,7 @@ static Ran RunFrames(const WimsyCases *cases, uint8_t *const kept[WIMSY_JUDGED])
             previous = armGetSystemTick();
         }
         const uint64_t began = armGetSystemTick();
-        DrawFrame(k, image, began, ThreadNow(), count);
+        DrawFrame(k, image, began, ThreadNow(), count, place);
         n->nvnQueuePresentTexture(&g_wimsy.queue, &g_wimsy.window, image);
         const uint64_t now = armGetSystemTick();
         frame_us[k] = Microseconds(now - previous);

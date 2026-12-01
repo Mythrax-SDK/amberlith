@@ -380,7 +380,19 @@ static const struct {
     { "skip", 4u },
     { "vram", 4u },
     { "level", 5u },
+    // The game level's shape, in WimsyShapeKey's order, from NAMED_SHAPE on.
+    { "crowd", 5u },
+    { "parts", 5u },
+    { "submits", 7u },
+    { "ring", 4u },
+    { "binds", 5u },
+    { "materials", 9u },
+    { "order", 5u },
+    { "textures", 8u },
 };
+#define NAMED_SHAPE 8
+_Static_assert(sizeof(NAMED) / sizeof(NAMED[0]) == NAMED_SHAPE + WIMSY_SHAPE_KEYS,
+               "a named word for each key of the game level's shape");
 
 /// Which of NAMED the @p length letters of @p word are, or -1.
 static int NamedWord(const char *word, size_t length) {
@@ -392,9 +404,38 @@ static int NamedWord(const char *word, size_t length) {
     return -1;
 }
 
+/// Takes the value after a key of the game level's shape, @p length bytes of it: kept when the key
+/// takes it, quoted in the mode line otherwise, the last good one left in effect.
+static void TakeShape(RunMode *mode, WimsyShapeKey key, const char *value, size_t length) {
+    const uint32_t bit = 1u << (uint32_t)key;
+    mode->shape_named |= bit;
+    uint32_t taken = 0;
+    if (WimsyShapeParse(key, value, length, &taken)) {
+        mode->shape.value[key] = taken;
+        mode->shape_refused &= ~bit;
+        mode->shape_cut &= ~bit;
+        mode->shape_quoted[key][0] = '\0';
+        return;
+    }
+    mode->shape_refused |= bit;
+    const size_t quoted = length < MODE_SHAPE_QUOTED ? length : MODE_SHAPE_QUOTED;
+    for (size_t i = 0; i < quoted; ++i) {
+        const unsigned char c = (unsigned char)value[i];
+        mode->shape_quoted[key][i] =
+            c < 0x20u || c >= 0x7Fu || c == '"' || c == '\\' ? '?' : (char)c;
+    }
+    mode->shape_quoted[key][quoted] = '\0';
+    mode->shape_cut = length > MODE_SHAPE_QUOTED ? mode->shape_cut | bit : mode->shape_cut & ~bit;
+}
+
+static void DescribeShape(char *out, size_t out_size, const RunMode *mode, uint32_t present,
+                          uint32_t asked);
+
 /// The value after the sign of NAMED[@p which], @p length bytes of @p value.
 static void TakeNamed(RunMode *mode, int which, const char *value, size_t length) {
-    if (which == 0) {
+    if (which >= NAMED_SHAPE) {
+        TakeShape(mode, (WimsyShapeKey)(which - NAMED_SHAPE), value, length);
+    } else if (which == 0) {
         TakeLabel(mode, value, length);
     } else if (which == 3) {
         TakeFrames(mode, value, length);
@@ -499,6 +540,7 @@ RunMode ModeFromFile(ModeSource source, const char *text, size_t length, bool lo
     memset(&mode, 0, sizeof(mode));
     mode.source = source;
     mode.frames = MODE_FRAMES_DEFAULT;
+    mode.shape = WimsyShapeDefault();
     if (source == MODE_SOURCE_FILE && text != NULL) {
         mode.longer = longer;
         const size_t piece = LastPiece(text, length);
@@ -802,6 +844,7 @@ static void Describe(char *out, size_t out_size, const RunMode *mode, uint32_t p
                  "; level=%s%s is not a level from 0 to %u: the run has %s", mode->level_refused,
                  mode->level_refused_cut ? "..." : "", (unsigned)(WIMSY_LEVELS - 1u), levels);
     }
+    DescribeShape(out, out_size, mode, present, asked);
     if (mode->vram != 0u) {
         const size_t used = strlen(out);
         const bool graphics =
@@ -887,6 +930,41 @@ size_t ModeDescribeOf(char *out, size_t out_size, const RunMode *mode, uint32_t 
     return strlen(out);
 }
 
+/// The game level's shape as the file names it: each key named, with the value in effect, and that
+/// it is for level 5 when the run does not draw that level; then each value refused.
+static void DescribeShape(char *out, size_t out_size, const RunMode *mode, uint32_t present,
+                          uint32_t asked) {
+    if (mode->shape_named == 0u) {
+        return;
+    }
+    char named[160] = "";
+    for (uint32_t k = 0; k < WIMSY_SHAPE_KEYS; ++k) {
+        if ((mode->shape_named >> k & 1u) != 0u) {
+            char value[16];
+            const size_t used = strlen(named);
+            snprintf(named + used, sizeof(named) - used, "%s%s %s", used > 0u ? ", " : "",
+                     WimsyShapeName((WimsyShapeKey)k),
+                     WimsyShapeSay((WimsyShapeKey)k, mode->shape.value[k], value, sizeof(value)));
+        }
+    }
+    const bool game = (ModeFamiliesToRunOf(mode, present, asked) & MODE_FAMILY_GAME) != 0u;
+    const bool level = (mode->levels >> WIMSY_LEVEL_GAME & 1u) != 0u;
+    const size_t used = strlen(out);
+    snprintf(out + used, out_size - used, "; the game level's shape: %s%s", named,
+             !level  ? ", for level 5, which this run does not draw"
+             : !game ? ", for level 5, in the game family, which this run leaves out"
+                     : "");
+    for (uint32_t k = 0; k < WIMSY_SHAPE_KEYS; ++k) {
+        if ((mode->shape_refused >> k & 1u) != 0u) {
+            char said[200];
+            WimsyShapeRefusal(said, sizeof(said), (WimsyShapeKey)k, mode->shape_quoted[k],
+                              (mode->shape_cut >> k & 1u) != 0u, mode->shape.value[k]);
+            const size_t at = strlen(out);
+            snprintf(out + at, out_size - at, "; %s", said);
+        }
+    }
+}
+
 size_t ModeKey(char *out, size_t out_size, const RunMode *mode) {
     if (out == NULL || out_size == 0u) {
         return 0;
@@ -919,6 +997,16 @@ size_t ModeKey(char *out, size_t out_size, const RunMode *mode) {
                      used > 0u ? " " : "", (unsigned)level);
         }
     }
+    // The game level's shape is cases of their own, each key off the level as it was made.
+    const WimsyShape standard = WimsyShapeDefault();
+    char shape_words[WIMSY_SHAPE_KEYS][32];
+    bool shape_off[WIMSY_SHAPE_KEYS];
+    for (uint32_t k = 0; k < WIMSY_SHAPE_KEYS; ++k) {
+        char value[16];
+        shape_off[k] = mode->shape.value[k] != standard.value[k];
+        snprintf(shape_words[k], sizeof(shape_words[k]), "%s=%s", WimsyShapeName((WimsyShapeKey)k),
+                 WimsyShapeSay((WimsyShapeKey)k, mode->shape.value[k], value, sizeof(value)));
+    }
     // The memory decides whether tex8k's textures are tried, so another memory is another run.
     char vram[24];
     snprintf(vram, sizeof(vram), "vram=%u", (unsigned)mode->vram);
@@ -928,7 +1016,9 @@ size_t ModeKey(char *out, size_t out_size, const RunMode *mode) {
     } WORDS[] = {
         { mode->all, "all" },
         { (mode->families_named & MODE_FAMILY_AUDIO) != 0u, "audio" },
+        { shape_off[WIMSY_SHAPE_BINDS], shape_words[WIMSY_SHAPE_BINDS] },
         { (mode->families_named & MODE_FAMILY_CPU) != 0u, "cpu" },
+        { shape_off[WIMSY_SHAPE_CROWD], shape_words[WIMSY_SHAPE_CROWD] },
         { (mode->families_named & MODE_FAMILY_DEMO) != 0u, "demo" },
         { (mode->families_named & MODE_FAMILY_DISPLAY) != 0u, "display" },
         // It changes no case, but the mode line says what it does now: a run that has it says so.
@@ -948,16 +1038,22 @@ size_t ModeKey(char *out, size_t out_size, const RunMode *mode) {
         { (mode->families_named & MODE_FAMILY_LIBC) != 0u, "libc" },
         { mode->listen, "listen" },
         { mode->machine[0] != '\0', machine },
+        { shape_off[WIMSY_SHAPE_MATERIALS], shape_words[WIMSY_SHAPE_MATERIALS] },
         { (mode->families_named & MODE_FAMILY_MUSIC) != 0u, "music" },
         { (mode->families_named & MODE_FAMILY_NET) != 0u, "net" },
         { mode->no_timing, "notime" },
         { (mode->families_named & MODE_FAMILY_NVN) != 0u, "nvn" },
+        { shape_off[WIMSY_SHAPE_ORDER], shape_words[WIMSY_SHAPE_ORDER] },
         { (mode->families_named & MODE_FAMILY_PACE) != 0u, "pace" },
         { (mode->families_named & MODE_FAMILY_PAD) != 0u, "pad" },
+        { shape_off[WIMSY_SHAPE_PARTS], shape_words[WIMSY_SHAPE_PARTS] },
         { mode->retry, "retry" },
+        { shape_off[WIMSY_SHAPE_RING], shape_words[WIMSY_SHAPE_RING] },
         { (mode->families_named & MODE_FAMILY_SERVICE) != 0u, "service" },
         { mode->skip_count > 0u, skips },
         { mode->stress, "stress" },
+        { shape_off[WIMSY_SHAPE_SUBMITS], shape_words[WIMSY_SHAPE_SUBMITS] },
+        { shape_off[WIMSY_SHAPE_TEXTURES], shape_words[WIMSY_SHAPE_TEXTURES] },
         { mode->unban, "unban" },
         { (mode->families_named & MODE_FAMILY_VIDEO) != 0u, "video" },
         { mode->vram != 0u, vram },

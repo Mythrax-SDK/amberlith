@@ -276,6 +276,7 @@ support	the word nowindow keeps the mod's window closed and nothing else	judge	n
 support	with no pad to read, the start screen draws no tab and no key, and says its run begins by itself	judge	none	-	nro,host
 support	with no pad to read, the running screen offers no B and says the results come up by themselves	judge	none	-	nro,host
 support	with no pad to read, the results draw no key and no hint to press, and count down in words	judge	none	-	nro,host
+support	the game level's shape takes each key's range or words, and a bad value says the one in effect	judge	none	-	host
 reference	clip space origin is the middle of the target	judge	none	-	nro,ounce,host
 reference	clip space plus y is the top of the target	judge	none	-	nro,ounce,host
 reference	clip space minus y is the bottom of the target	judge	none	-	nro,ounce,host
@@ -852,6 +853,7 @@ reference	pace-code: the core kernel leaves the answers worked out apart	judge	n
 reference	pace-code: the vector of singles kernel leaves the answers worked out apart	judge	none	-	host
 reference	game: the work note says each frame's draws, dispatches and submissions, the time a draw, and the thread's counted time	judge	none	-	host
 reference	wimsy: the game level's crowd, its world, its drawings' textures, and the machine that draws it as asked	judge	none	-	host
+reference	wimsy: the game level's shape: its keys' words, the line, the names' tag, a model's draws, a small crowd	judge	none	-	host
 cpu	clz counts each of sixteen 8-bit lanes	cpu	exact	spec	nro
 cpu	clz counts each of eight 16-bit lanes	cpu	exact	spec	nro
 cpu	clz counts each of four 32-bit lanes	cpu	exact	spec	nro

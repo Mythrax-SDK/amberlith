@@ -972,8 +972,201 @@ uint32_t WimsyInstanceCount(uint32_t level) {
     return level == 1u                 ? 1u
            : level == 2u               ? SCENE_MODELS
            : WimsyLevelHeavy(level)    ? SCENE_MODELS + CROWD_MODELS
-           : level == WIMSY_LEVEL_GAME ? SCENE_MODELS + GAME_CROWD_MODELS
+           : level == WIMSY_LEVEL_GAME ? SCENE_MODELS + WimsyShapeOf()->value[WIMSY_SHAPE_CROWD]
                                        : 0u;
+}
+
+/// Each key of the game level's shape: its name, its default, its range, the words of a word key,
+/// and how a refusal says what it is not and what the run keeps.
+static const struct {
+    const char *name;
+    uint32_t standard;
+    uint32_t least;
+    uint32_t most;
+    const char *words[2];
+    const char *not_a;
+    const char *keeps;
+} SHAPE[WIMSY_SHAPE_KEYS] = {
+    { "crowd", GAME_CROWD_MODELS, 0u, WIMSY_CROWD_MOST, { NULL, NULL }, "a crowd",
+      "the game level has" },
+    { "parts", WIMSY_MESH_PARTS, 1u, WIMSY_MESH_PARTS, { NULL, NULL }, "a count of draws",
+      "a model is drawn in" },
+    { "submits", 1u, 1u, WIMSY_SUBMITS_MOST, { NULL, NULL }, "a count of lists",
+      "the frame goes in" },
+    { "ring", 1u, 1u, WIMSY_RING_MOST, { NULL, NULL }, "a count of places",
+      "the uniform buffers keep" },
+    { "binds", 0u, 0u, 1u, { "every", "changed" }, NULL, "the run has" },
+    { "materials", WIMSY_MATERIALS_MOST, 1u, WIMSY_MATERIALS_MOST, { NULL, NULL },
+      "a count of programs", "the parts take turns with" },
+    { "order", 0u, 0u, 1u, { "material", "model" }, NULL, "the run has" },
+    { "textures", 0u, 0u, 1u, { "on", "off" }, NULL, "the run has" },
+};
+_Static_assert(SCENE_MODELS + WIMSY_CROWD_MOST <= WIMSY_INSTANCES_MAX, "the largest crowd fits");
+
+WimsyShape WimsyShapeDefault(void) {
+    WimsyShape shape;
+    for (uint32_t k = 0; k < WIMSY_SHAPE_KEYS; ++k) {
+        shape.value[k] = SHAPE[k].standard;
+    }
+    return shape;
+}
+
+bool WimsyShapeIsDefault(const WimsyShape *shape) {
+    for (uint32_t k = 0; k < WIMSY_SHAPE_KEYS; ++k) {
+        if (shape->value[k] != SHAPE[k].standard) {
+            return false;
+        }
+    }
+    return true;
+}
+
+const char *WimsyShapeName(WimsyShapeKey key) {
+    return key < WIMSY_SHAPE_KEYS ? SHAPE[key].name : "no key";
+}
+
+WimsyShapeKey WimsyShapeKeyOf(const char *word, size_t length) {
+    for (uint32_t k = 0; k < WIMSY_SHAPE_KEYS; ++k) {
+        if (strlen(SHAPE[k].name) == length && memcmp(SHAPE[k].name, word, length) == 0) {
+            return (WimsyShapeKey)k;
+        }
+    }
+    return WIMSY_SHAPE_KEYS;
+}
+
+bool WimsyShapeParse(WimsyShapeKey key, const char *text, size_t length, uint32_t *out) {
+    if (key >= WIMSY_SHAPE_KEYS || length == 0u) {
+        return false;
+    }
+    if (SHAPE[key].words[0] != NULL) {
+        for (uint32_t w = 0; w < 2u; ++w) {
+            if (strlen(SHAPE[key].words[w]) == length &&
+                memcmp(SHAPE[key].words[w], text, length) == 0) {
+                *out = w;
+                return true;
+            }
+        }
+        return false;
+    }
+    uint32_t number = 0;
+    for (size_t i = 0; i < length; ++i) {
+        // Checked before each digit is added, so no length of digits wraps to a good number; a
+        // leading nought is refused, so each value has one spelling.
+        if (text[i] < '0' || text[i] > '9' || number > SHAPE[key].most ||
+            (i == 0u && text[i] == '0' && length > 1u)) {
+            return false;
+        }
+        number = number * 10u + (uint32_t)(text[i] - '0');
+    }
+    if (number < SHAPE[key].least || number > SHAPE[key].most) {
+        return false;
+    }
+    *out = number;
+    return true;
+}
+
+const char *WimsyShapeSay(WimsyShapeKey key, uint32_t value, char *out, size_t out_size) {
+    if (key < WIMSY_SHAPE_KEYS && SHAPE[key].words[0] != NULL) {
+        snprintf(out, out_size, "%s", SHAPE[key].words[value != 0u ? 1u : 0u]);
+    } else {
+        snprintf(out, out_size, "%u", (unsigned)value);
+    }
+    return out;
+}
+
+size_t WimsyShapeRefusal(char *out, size_t out_size, WimsyShapeKey key, const char *quoted,
+                         bool cut, uint32_t kept) {
+    if (out == NULL || out_size == 0u) {
+        return 0;
+    }
+    out[0] = '\0';
+    if (key >= WIMSY_SHAPE_KEYS) {
+        return 0;
+    }
+    char value[16];
+    WimsyShapeSay(key, kept, value, sizeof(value));
+    if (SHAPE[key].words[0] != NULL) {
+        snprintf(out, out_size, "%s=%s%s is not %s or %s: %s %s", SHAPE[key].name, quoted,
+                 cut ? "..." : "", SHAPE[key].words[0], SHAPE[key].words[1], SHAPE[key].keeps,
+                 value);
+    } else {
+        snprintf(out, out_size, "%s=%s%s is not %s from %u to %u: %s %s%s", SHAPE[key].name,
+                 quoted, cut ? "..." : "", SHAPE[key].not_a, (unsigned)SHAPE[key].least,
+                 (unsigned)SHAPE[key].most, SHAPE[key].keeps, value,
+                 key == WIMSY_SHAPE_RING ? (kept == 1u ? " address" : " addresses") : "");
+    }
+    return strlen(out);
+}
+
+size_t WimsyShapeDescribe(char *out, size_t out_size, const WimsyShape *shape) {
+    if (out == NULL || out_size == 0u) {
+        return 0;
+    }
+    out[0] = '\0';
+    for (uint32_t k = 0; k < WIMSY_SHAPE_KEYS; ++k) {
+        if (shape->value[k] == SHAPE[k].standard) {
+            continue;
+        }
+        char value[16];
+        const size_t used = strlen(out);
+        snprintf(out + used, out_size - used, "%s%s %s", used > 0u ? ", " : "", SHAPE[k].name,
+                 WimsyShapeSay((WimsyShapeKey)k, shape->value[k], value, sizeof(value)));
+    }
+    return strlen(out);
+}
+
+size_t WimsyShapeTag(char *out, size_t out_size, const WimsyShape *shape) {
+    if (out == NULL || out_size == 0u) {
+        return 0;
+    }
+    out[0] = '\0';
+    for (uint32_t k = 0; k < WIMSY_SHAPE_KEYS; ++k) {
+        if (shape->value[k] == SHAPE[k].standard) {
+            continue;
+        }
+        const size_t used = strlen(out);
+        if (SHAPE[k].words[0] != NULL) {
+            snprintf(out + used, out_size - used, "%s%c%c", used > 0u ? " " : "",
+                     SHAPE[k].name[0], SHAPE[k].words[shape->value[k] != 0u ? 1u : 0u][0]);
+        } else {
+            snprintf(out + used, out_size - used, "%s%c%u", used > 0u ? " " : "",
+                     SHAPE[k].name[0], (unsigned)shape->value[k]);
+        }
+    }
+    return strlen(out);
+}
+
+/// The shape asked for, the default until a run asks another.
+static WimsyShape shape_asked;
+static bool shape_set;
+
+void WimsyShapeAsk(const WimsyShape *shape) {
+    shape_asked = *shape;
+    shape_set = true;
+}
+
+const WimsyShape *WimsyShapeOf(void) {
+    if (!shape_set) {
+        shape_asked = WimsyShapeDefault();
+        shape_set = true;
+    }
+    return &shape_asked;
+}
+
+void WimsyShapeRun(const WimsyShape *shape, uint32_t run, uint32_t *first_index,
+                   uint32_t *index_count) {
+    const uint32_t runs = shape->value[WIMSY_SHAPE_PARTS];
+    const uint32_t first = runs == 0u ? 0u : run * WIMSY_MESH_PARTS / runs;
+    const uint32_t end = runs == 0u ? 0u : (run + 1u) * WIMSY_MESH_PARTS / runs;
+    *first_index = first < WIMSY_MESH_PARTS ? WIMSY_MESH_PART[first].first_index : 0u;
+    *index_count = 0u;
+    for (uint32_t part = first; part < end && part < WIMSY_MESH_PARTS; ++part) {
+        *index_count += WIMSY_MESH_PART[part].index_count;
+    }
+}
+
+uint32_t WimsyShapeDraws(const WimsyShape *shape) {
+    // The world's five draws and the one that shows the frame.
+    return (SCENE_MODELS + shape->value[WIMSY_SHAPE_CROWD]) * shape->value[WIMSY_SHAPE_PARTS] + 6u;
 }
 
 void WimsyLookTexel(uint32_t texture, uint32_t x, uint32_t y, uint8_t out[4]) {

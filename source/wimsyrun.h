@@ -19,12 +19,18 @@ extern "C" {
 /// NVN (mod/wimsy_nvn.c); a report of either is a report of the same cases. No libnx, so the host
 /// build holds the names.
 
-#define WIMSY_CASE_NAME_MAX 112u
+/// Room for a name as the journal keeps one (JOURNAL_NAME_MAX); the widest a level makes, its
+/// shape's tag and 36000 frames in it, is 127 characters at most, which a report line carries
+/// whole.
+#define WIMSY_CASE_NAME_MAX 160u
 
 /// A level's cases, in the order a run reports them.
 typedef struct {
     uint32_t level;
     uint32_t frames;
+    /// What every name starts with: `level 5`, and at the game level in a shape off its default
+    /// the shape's tag (WimsyShapeTag), `level 5 (c100 s4)`.
+    char label[64];
     /// The bring-up, the frames, the judged frames by number, a heavy level's read back of what
     /// its compute program stored, and the timed cases.
     char bring_up[WIMSY_CASE_NAME_MAX];
@@ -33,7 +39,7 @@ typedef struct {
     uint32_t judged_count;
     char judged_names[WIMSY_JUDGED][WIMSY_CASE_NAME_MAX];
     char peek[WIMSY_CASE_NAME_MAX];
-    char times[GAME_TIME_CASES][GAME_TIME_NAME_MAX + 16u];
+    char times[GAME_TIME_CASES][WIMSY_CASE_NAME_MAX];
 } WimsyCases;
 
 /// The cases of @p level in a run of @p frames frames.

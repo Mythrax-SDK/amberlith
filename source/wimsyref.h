@@ -124,7 +124,8 @@ typedef struct {
 uint32_t WimsyInstancesOf(uint32_t level, uint32_t frame, uint32_t frames, WimsyInstance *out);
 
 /// How many models every frame of @p level draws: 1 at level 1, the scene's seven at level 2, 167
-/// at the heavy levels, 391 at the game level.
+/// at the heavy levels, at the game level the scene's seven and the crowd its shape asks
+/// (WimsyShapeOf), 391 by default.
 uint32_t WimsyInstanceCount(uint32_t level);
 
 /// The game level's textures of her drawings, one a drawing, WIMSY_LOOK_SIDE texels a side:
@@ -133,6 +134,85 @@ uint32_t WimsyInstanceCount(uint32_t level);
 /// level's other textures, bound in its place draws the model black or another colour.
 #define WIMSY_LOOK_SIDE 8u
 void WimsyLookTexel(uint32_t texture, uint32_t x, uint32_t y, uint8_t out[4]);
+
+/// The game level's shape, each part of it a key of the mode file (mode.h): how many of her the
+/// crowd has, in how many draws a model is drawn, in how many lists the frame goes to the queue,
+/// in how many frames a model's uniform buffer comes back to its address, whether every draw binds
+/// its vertices, uniform buffer and texture again or only what changed, how many fragment programs
+/// the draws take turns with, whether the draws go material by material or model by model, and
+/// whether a model's draw reads its drawing's texture. The default is the level as it was made:
+/// crowd 384, parts 9, submits 1, ring 1, binds every, materials 4, order material, textures on.
+typedef enum {
+    WIMSY_SHAPE_CROWD,
+    WIMSY_SHAPE_PARTS,
+    WIMSY_SHAPE_SUBMITS,
+    WIMSY_SHAPE_RING,
+    WIMSY_SHAPE_BINDS,
+    WIMSY_SHAPE_MATERIALS,
+    WIMSY_SHAPE_ORDER,
+    WIMSY_SHAPE_TEXTURES,
+    WIMSY_SHAPE_KEYS,
+} WimsyShapeKey;
+
+/// The values of a word key (binds, order, textures) are the index of their word, the default's
+/// nought: binds every or changed, order material or model, textures on or off.
+#define WIMSY_BINDS_CHANGED 1u
+/// The most a number key takes: the crowd's room on the floor, lists a frame, places a uniform
+/// buffer takes turns with, and fragment programs. Each takes from 1 but the crowd, from nought,
+/// and parts, from 1 to the mesh's nine.
+#define WIMSY_CROWD_MOST 384u
+#define WIMSY_SUBMITS_MOST 64u
+#define WIMSY_RING_MOST 4u
+#define WIMSY_MATERIALS_MOST 4u
+#define WIMSY_ORDER_MODEL 1u
+#define WIMSY_TEXTURES_OFF 1u
+
+typedef struct {
+    uint32_t value[WIMSY_SHAPE_KEYS];
+} WimsyShape;
+
+/// The level as it was made.
+WimsyShape WimsyShapeDefault(void);
+bool WimsyShapeIsDefault(const WimsyShape *shape);
+
+/// A key's name in the mode file (`crowd`), and the key whose name @p length letters of @p word
+/// are, or WIMSY_SHAPE_KEYS.
+const char *WimsyShapeName(WimsyShapeKey key);
+WimsyShapeKey WimsyShapeKeyOf(const char *word, size_t length);
+
+/// The value of @p key that @p length bytes of @p text write, a whole number in the key's range or
+/// one of its words: true with it in @p out, false for anything else.
+bool WimsyShapeParse(WimsyShapeKey key, const char *text, size_t length, uint32_t *out);
+
+/// What @p value of @p key is written as: its number, or its word.
+const char *WimsyShapeSay(WimsyShapeKey key, uint32_t value, char *out, size_t out_size);
+
+/// The mode line's words for a value of @p key it refused, @p quoted as written (with "..." when
+/// @p cut), and the value the run keeps: `crowd=500 is not a crowd from 0 to 384: the game level
+/// has 384`.
+size_t WimsyShapeRefusal(char *out, size_t out_size, WimsyShapeKey key, const char *quoted,
+                         bool cut, uint32_t kept);
+
+/// The keys of @p shape off the default, as the mode line says them (`crowd 100, submits 4`), and
+/// as the level's case names carry them, a key's first letter and its number, or the first letters
+/// of its name and word for a word key (`c100 s4 bc om to`), short enough that every case name
+/// stays whole in a report line. Each returns the length; nothing for the default.
+size_t WimsyShapeDescribe(char *out, size_t out_size, const WimsyShape *shape);
+size_t WimsyShapeTag(char *out, size_t out_size, const WimsyShape *shape);
+
+/// Asks for @p shape at the game level until asked otherwise; the run's mode file asks it
+/// before the level runs, the frontend's and the reference's alike. WimsyShapeOf gives it.
+void WimsyShapeAsk(const WimsyShape *shape);
+const WimsyShape *WimsyShapeOf(void);
+
+/// Draw @p run of a model's draws in @p shape: the index range of the parts it covers, the nine
+/// parts in `parts` runs of whole parts, run r from part 9 r / parts up to the next run's.
+void WimsyShapeRun(const WimsyShape *shape, uint32_t run, uint32_t *first_index,
+                   uint32_t *index_count);
+
+/// Draws a frame of the game level in @p shape: the models' and the world's, and the one that
+/// shows the frame.
+uint32_t WimsyShapeDraws(const WimsyShape *shape);
 
 /// Which of her drawings (wimsymesh.h, WIMSY_MESH_VARIANT) model @p index of @p level is: the
 /// first for every model but the heavy levels' crowd, whose members are each one of them all, by

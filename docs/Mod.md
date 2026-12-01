@@ -140,7 +140,8 @@ under ScarletNX with the game recompiled unoptimized it alone took over ten minu
   the run, its drawings' textures and its one submission, the same GLSL compiled for NVN's layout but for the
   fragment programs that sample a texture, which read its handle from NVN's own table ([Build](Build.md#the-mod-of-a-game)),
   on a device of the game's driver set to the plain program's conventions (the first row at the top, depth from nought at the near
-  distance). Its cases, judge, timed cases and notes are the plain program's (`source/wimsyrun.c`), so the two
+  distance), in the shape the mode file's keys ask ([the game family](families/Game.md#the-levels)). Its cases,
+  judge, timed cases and notes are the plain program's (`source/wimsyrun.c`), so the two
   reports are read side by side: the plain program's draws go down a runtime's way for the graphics unit's own
   commands, the mod's down the NVN a game takes. The mod has one thread, so each frame's main part and render
   part follow each other rather than overlap, and the parts' note says so. It needs a window: while the screens are
