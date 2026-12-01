@@ -57,15 +57,18 @@ LIBS     := -L$(LIBNX)/lib -lnx -lm -Wl,--start-group -lc -lsysbase -lgcc -Wl,--
 CFILES   := $(filter-out source/tests/t_libc.c,$(shell grep -v '^\#' source/portable.txt)) \
             source/sdk_card.c source/tests/t_nvn.c source/fractalzoom.c \
             mod/start.c mod/frontend.c mod/host.c mod/platform.c mod/screen.c mod/fractal_nvn.c \
+            mod/wimsy_nvn.c \
             $(NVNLAYER_SOURCES)
 SFILES   := mod/header.s
 
-# The zooms' programs: the plain program's GLSL, and the NVN way's own (source/shaders-nvn), compiled
+# The zooms' and the game level's programs: the plain program's GLSL, and the NVN way's own (source/shaders-nvn), compiled
 # for NVN's layout of the driver's banks (scarletnx/uam's --nvn) by the uam the plain program's build
 # makes (Makefile, UAM_FIXED), in its tree, and turned into read-only data.
 UAM_FIXED  := build/uam/uam
 NVN_DKSH   := $(addprefix $(BUILD)/shaders/,fractal.comp.dksh fractal.frag.dksh fullscreen.vert.dksh \
-                fractal_show.frag.dksh)
+                fractal_show.frag.dksh wimsy.vert.dksh wimsy_world.vert.dksh common.vert.dksh \
+                flat.frag.dksh wimsy_look_handles.frag.dksh wimsy_look_1_handles.frag.dksh \
+                wimsy_look_2_handles.frag.dksh wimsy_look_3_handles.frag.dksh texture_handles.frag.dksh)
 NVN_ASM    := $(BUILD)/shaders/blobs.s
 NVN_HDR    := $(BUILD)/shaders/mod_shaders.h
 NVN_OBJ    := $(BUILD)/shaders/blobs.o
@@ -96,6 +99,13 @@ $(BUILD)/shaders/%.vert.dksh: source/shaders/%.vert.glsl $(UAM_FIXED)
 	@mkdir -p $(dir $@)
 	$(UAM_FIXED) --nvn -s vert -o $@ $<
 
+# A program that samples a texture reads its handle from the table NVN's driver keeps in bank 2,
+# slot r's at 0x20 + 8 r, as docs/NvnLayer.md's two rules have it: compiled with deko3d's layout,
+# where the block at binding 0 is bank 2. --nvn leaves a texture's handle where deko3d keeps it.
+$(BUILD)/shaders/%_handles.frag.dksh: source/shaders-nvn/%_handles.frag.glsl $(UAM_FIXED)
+	@mkdir -p $(dir $@)
+	$(UAM_FIXED) -s frag -o $@ $<
+
 $(BUILD)/shaders/%.frag.dksh: source/shaders-nvn/%.frag.glsl $(UAM_FIXED)
 	@mkdir -p $(dir $@)
 	$(UAM_FIXED) --nvn -s frag -o $@ $<
@@ -113,7 +123,7 @@ $(NVN_ASM) $(NVN_HDR) &: $(NVN_DKSH)
 $(NVN_OBJ): $(NVN_ASM)
 	$(CC) $(ARCH) -c $< -o $@
 
-$(BUILD)/mod/fractal_nvn.o $(BUILD)/source/tests/t_nvn.o: $(NVN_HDR)
+$(BUILD)/mod/fractal_nvn.o $(BUILD)/mod/wimsy_nvn.o $(BUILD)/source/tests/t_nvn.o: $(NVN_HDR)
 
 # As the NRO's build (Makefile): the fluid reference rounds a multiply and the add after it apart.
 $(BUILD)/source/demo_fluidref.o: CFLAGS += -ffp-contract=off

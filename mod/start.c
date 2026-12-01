@@ -18,8 +18,9 @@
 
 // The C library's heap: the cases' pools and objects, and what the driver allocates through the
 // graphics allocator. A block of the module's zeroed data, so nothing is taken from the heap the
-// game's own start sized.
-#define HEAP_BYTES 0x4000000u
+// game's own start sized. The game level's pools and the frames its judge keeps take some 110 MiB
+// of it (wimsy_nvn.c).
+#define HEAP_BYTES 0xC000000u
 static char heap[HEAP_BYTES] __attribute__((aligned(0x1000)));
 extern char *fake_heap_start;
 extern char *fake_heap_end;

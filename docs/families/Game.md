@@ -335,7 +335,10 @@ draw's bindings until the next submission or the next write of the processor's f
 almost every draw: their frames measure the graphics unit and the submissions more than the draws. A
 game's frame is one submission, its buffers and textures made once, and its processor's writes of a
 frame all before that submission; that is the frame the game level hands over, and its third note
-says what each draw cost the render thread's recording and its wait.
+says what each draw cost the render thread's recording and its wait. The mod of a game runs the game
+level through the game's own NVN, the same cases, judge and times ([the mod](../Mod.md#what-it-runs)),
+so a runtime's way for the graphics unit's own commands and the way a game's NVN takes are measured on
+the same frame.
 
 **What is timed** is what the scene times: nine cases a level, named with it
 (`level 1, 600 frames, present to present: the mean`), and three notes. After the last level, one

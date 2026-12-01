@@ -73,7 +73,8 @@ its tests.
 The game's dynamic linker calls the module's `DT_INIT` (`mod/start.c`) on the game's main thread, after the SDK's
 own start and before the game's constructors and its main. From there:
 
-- the C library's heap is 64 MiB of the module's own zeroed data, so nothing comes out of the heap the game sized;
+- the C library's heap is 192 MiB of the module's own zeroed data, so nothing comes out of the heap the game sized;
+  the game level's pools and the frames its judge keeps take some 110 MiB of it;
 - the card is mounted as `sdmc` through the game's nn::fs and becomes the C library's `sdmc:` device;
 - the run goes as on every frontend ([Frontends](Frontends.md)): the mode file, the journal, the steps, the
   report;
@@ -86,7 +87,8 @@ own start and before the game's constructors and its main. From there:
 - the process ends (`svcExitProcess`). The game never reaches its main: no memory of its own is in use, no device
   or queue of its own exists, and nothing has to be paused.
 
-One thread runs it all, so the C library's locks do nothing here.
+One thread runs it all, so the C library's locks do nothing here, and the game level's frame loop is that thread's
+too (below).
 
 ### The screens
 
@@ -133,11 +135,25 @@ under ScarletNX with the game recompiled unoptimized it alone took over ten minu
   (scarletnx/uam's `--nvn`), so the graphics unit runs the same counting and colouring passes as under the plain
   program; a frame is shown through the screens while they are up, and otherwise on the mod's window at twice its size,
   by a third pass;
-- the game scene, the Wimsy levels the mode file names, and the fluid demos, each listed as skipped, `unavailable`,
-  on its first case, as the plain program names it: their frames are deko3d's, and the mod has only the game's NVN.
+- the game family's game level, `level=5` ([the levels](families/Game.md#the-levels)), through the game's NVN: the
+  plain program's frame, its 391 models and 3,525 draws grouped by material, its uniform buffers at one address for
+  the run, its drawings' textures and its one submission, the same GLSL compiled for NVN's layout but for the
+  fragment programs that sample a texture, which read its handle from NVN's own table ([Build](Build.md#the-mod-of-a-game)),
+  on a device of the game's driver set to the plain program's conventions (the first row at the top, depth from nought at the near
+  distance). Its cases, judge, timed cases and notes are the plain program's (`source/wimsyrun.c`), so the two
+  reports are read side by side: the plain program's draws go down a runtime's way for the graphics unit's own
+  commands, the mod's down the NVN a game takes. The mod has one thread, so each frame's main part and render
+  part follow each other rather than overlap, and the parts' note says so. It needs a window: while the screens are
+  up the level's first case is a skip, `unavailable`, as on the plain program, and it runs in a quick run;
+- the game scene, the other Wimsy levels the mode file names, and the fluid demos, each listed as skipped,
+  `unavailable`, on its first case, as the plain program names it: their frames are deko3d's, and the mod has only
+  the game's NVN. The scene also asks hid, the audio renderer and the time service, which the mod would take from
+  the game's SDK; the heavy levels compute, store into images, draw small targets and write ASTC blocks a frame, each
+  more of NVN to bring the same way.
 
 ```
 {"type":"case","suite":"fluid","name":"a graphics device, the fields' targets, the shaders and a way to the display come up","result":"skip","reason":"unavailable","detail":"the demos draw through deko3d, which the mod has not: in a game's process it draws only through the game's NVN"}
+{"type":"case","suite":"wimsy","name":"level 3, a heavy frame: a graphics device and a way to the display come up","result":"skip","reason":"unavailable","detail":"the level draws through deko3d, which the mod has not: in a game's process only the game level draws, through the game's NVN"}
 ```
 
 A driver of another API major fails the second case with both numbers, and the nvn suite is not run: its objects
