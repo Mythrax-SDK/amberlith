@@ -23,7 +23,7 @@ judge no machine, so the last line leaves them out.
 | GPU and NVN | [Graphics](Graphics.md) | 44 | 869 | 751 | 0 | 0 | 158 | 0 | 593 | 118 | 0 |
 | GPU and NVN | [nvn](Nvn.md) | 1 | 225 | 210 | 0 | 13 | 0 | 0 | 197 | 9 | 6 |
 | GPU and NVN | [nvn2](Nvn2.md) | 1 | 34 | 31 | 0 | 5 | 0 | 0 | 26 | 3 | 0 |
-| GPU and NVN | [Game](Game.md) | 2 | 87 | 34 | 0 | 0 | 0 | 0 | 34 | 53 | 0 |
+| GPU and NVN | [Game](Game.md) | 2 | 115 | 39 | 0 | 0 | 0 | 0 | 39 | 76 | 0 |
 | GPU and NVN | [Demo](Demo.md) | 4 | 67 | 41 | 0 | 0 | 0 | 0 | 41 | 26 | 0 |
 | Video and audio | [Video](Video.md) | 2 | 27 | 25 | 0 | 0 | 6 | 0 | 19 | 2 | 0 |
 | Video and audio | [Audio](Audio.md) | 1 | 12 | 12 | 0 | 0 | 0 | 6 | 6 | 0 | 0 |
@@ -34,9 +34,9 @@ judge no machine, so the last line leaves them out.
 | System and services | [Net](Net.md) | 6 | 53 | 19 | 0 | 0 | 0 | 0 | 19 | 5 | 29 |
 | System and services | [libc](Libc.md) | 3 | 15 | 15 | 0 | 0 | 0 | 0 | 15 | 0 | 0 |
 | Input | [Pad](Pad.md) | 2 | 35 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 35 |
-| Speed | [Pace](Pace.md) | 6 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 36 | 0 |
+| Speed | [Pace](Pace.md) | 7 | 52 | 0 | 0 | 0 | 0 | 0 | 0 | 52 | 0 |
 | The judge and the tools | [The judge](Judge.md) | 3 | 848 | - | - | - | - | - | - | - | - |
-| **On a machine** | | **118** | **1684** | **1339** | **0** | **18** | **210** | **117** | **994** | **271** | **74** |
+| **On a machine** | | **119** | **1728** | **1344** | **0** | **18** | **210** | **117** | **999** | **310** | **74** |
 <!-- /counts -->
 
 - **[The judge](./Judge.md)** - selfcheck, support and reference, no hardware involved
