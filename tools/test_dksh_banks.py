@@ -67,6 +67,19 @@ class Check(unittest.TestCase):
         # deko3d's fragment storage buffers, at 0x730.
         self.assertEqual(self.reads(module(1, ldc(0, 0x730))), [(1, 0, 0x730)])
 
+    def test_a_handles_module_reads_its_texture_handles(self):
+        # Slots 0 and 31 of the fragment stage's table, and a uniform block at binding 1, NVN's slot 0, in bank 3.
+        data = module(1, const_operand(2, 0x20), const_operand(2, 0x118), const_operand(3, 0x10))
+        self.assertEqual([(s, b, o) for _, _, s, _, b, o in banks.check(data, handles=True)], [])
+        # Without the name's word every read of bank 2 is one, and with it a read off a handle's low word still is.
+        self.assertEqual(self.reads(data), [(1, 2, 0x20), (1, 2, 0x118)])
+        odd = module(1, const_operand(2, 0x24), const_operand(2, 0x10), const_operand(2, 0x120))
+        self.assertEqual([(s, b, o) for _, _, s, _, b, o in banks.check(odd, handles=True)],
+                         [(1, 2, 0x24), (1, 2, 0x10), (1, 2, 0x120)])
+        self.assertTrue(banks.handles_named("build-mod/shaders/wimsy_look_1_handles.frag.dksh"))
+        self.assertFalse(banks.handles_named("build-mod/shaders/handles.frag.dksh"))
+        self.assertFalse(banks.handles_named("build-mod/shaders/texture.frag.dksh"))
+
     def test_reads_after_exit_are_not_code(self):
         data = module(banks.COMPUTE, NOP)
         data = data[:-8] + struct.pack("<Q", ldc(2, 0))
@@ -83,16 +96,22 @@ class Check(unittest.TestCase):
                 f.write(module(1, ldc(0, 0x730)))
             with open(empty, "wb") as f:
                 f.write(b"nothing")
+            handles = os.path.join(directory, "texture_handles.frag.dksh")
+            with open(handles, "wb") as f:
+                f.write(module(1, const_operand(2, 0x20)))
             said = io.StringIO()
             with contextlib.redirect_stdout(said):
                 self.assertEqual(banks.main([good]), 0)
                 self.assertEqual(banks.main([good, bad]), 1)
                 self.assertEqual(banks.main([empty]), 2)
+                self.assertEqual(banks.main([handles]), 0)
             text = said.getvalue()
             self.assertIn("good.dksh: every bank 0 read in NVN's tables, none of bank 2", text)
             self.assertIn("fragment program 0, instruction 0 reads c[0x0][0x730], where NVN's driver keeps a fragment "
                           "program's tables at 0x510 to 0x60f", text)
             self.assertIn("empty.bin: no DKSH module", text)
+            self.assertIn("texture_handles.frag.dksh: every bank 0 read in NVN's tables, of bank 2 only texture "
+                          "handles' words", text)
 
 
 if __name__ == "__main__":
