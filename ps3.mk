@@ -50,6 +50,12 @@ WRAPS   := -Wl,--wrap=snprintf,--wrap=vsnprintf,--wrap=fprintf,--wrap=vfprintf,-
 .PHONY: all clean
 all: $(BUILD)/amberlith.self $(BUILD)/amberlith.pkg
 
+# The fractal's and the fluid demo's references round a multiply and the add after it apart, as
+# their programs do; gcc in its GNU mode would fuse the two across statements into the PPU's fmadd,
+# as the console's Makefile says for its own
+$(BUILD)/source/fractalref.o: CFLAGS += -ffp-contract=off
+$(BUILD)/source/demo_fluidref.o: CFLAGS += -ffp-contract=off
+
 # An object again when this file changes its flags
 $(BUILD)/%.o: %.c ps3.mk
 	@mkdir -p $(dir $@)
