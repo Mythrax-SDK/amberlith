@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright 2026 Amberlith contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 """publish-builds.py against fake_github.py's fake gh and fake Discord: which Build runs are published; a nightly
-prerelease with the NRO, the APK, the VPK, the 3DSX, the NDS, the GBA ROM and the two ExeFS zips and their checksums, named after the commit's
+prerelease with the NRO, the APK, the VPK, the 3DSX, the NDS, the GBA ROM, the PS3's SELF and package and the two ExeFS zips and their checksums, named after the commit's
 VERSION and the commit, kept to the newest N, never one older than the newest, its files and notes copied to the "nightly" prerelease
 whose tag follows it, and nothing said on Discord; a version tag's release named after its version alone, the latest,
 and its Discord message, or a notice without the webhook; an artifact that is missing, is no NRO, or a zip that holds
@@ -54,10 +54,13 @@ THREEDSX = b"3DSX" + b"\0" * 28 + b"a program"
 NDS = b"AMBERLITH\0\0\0####00" + b"\0" * 16 + b"a card image"
 # a GBA ROM as gba.mk makes it: the entry and the logo, then its header's title at 0xA0
 GBA = b"\0" * 0xA0 + b"AMBERLITH\0\0\0AMBR00" + b"\0" * 16 + b"a program"
+# the PS3's program as ps3.mk makes it, a SELF, and its package, a PKG: each its header's magic, then the rest
+PS3_SELF = b"SCE\x00" + b"\0" * 12 + b"a SELF"
+PS3_PKG = b"\x7fPKG" + b"\0" * 12 + b"a package"
 
 
 def named(stem):
-    """the eight files of a release or a run named after stem (a version, or a version and a commit), as build.yml and
+    """the ten files of a release or a run named after stem (a version, or a version and a commit), as build.yml and
     publish-builds.py name them"""
     return {
         "nro": f"amberlith-{stem}.nro",
@@ -66,13 +69,15 @@ def named(stem):
         "3dsx": f"amberlith-{stem}.3dsx",
         "nds": f"amberlith-{stem}.nds",
         "gba": f"amberlith-{stem}.gba",
+        "self": f"amberlith-{stem}.self",
+        "pkg": f"amberlith-{stem}.pkg",
         "ounce": f"amberlith-ounce-{stem}.zip",
         "mod": f"amberlith-mod-{stem}.zip",
     }
 
 
 def files(stem):
-    """every asset of a release named after stem: the eight files and their checksums, sorted"""
+    """every asset of a release named after stem: the ten files and their checksums, sorted"""
     return sorted(name + more for name in named(stem).values() for more in ("", ".sha256"))
 
 
@@ -175,8 +180,10 @@ class Publish(unittest.TestCase):
         threedsx=THREEDSX,
         nds=NDS,
         gba=GBA,
+        ps3_self=PS3_SELF,
+        ps3_pkg=PS3_PKG,
     ):
-        """the folder the workflow downloads into: the NRO, the APK, the VPK, the 3DSX, the NDS, the GBA ROM and the two zips, named after the version and the
+        """the folder the workflow downloads into: the NRO, the APK, the VPK, the 3DSX, the NDS, the GBA ROM, the PS3's SELF and package and the two zips, named after the version and the
         commit, each in a folder named after its artifact, or at its path; a dict for a file is the files a download
         that unpacked it leaves in that folder"""
         artifact = named(f"{version}-{commit[:7]}")
@@ -187,6 +194,8 @@ class Publish(unittest.TestCase):
             (artifact["3dsx"], threedsx),
             (artifact["nds"], nds),
             (artifact["gba"], gba),
+            (artifact["self"], ps3_self),
+            (artifact["pkg"], ps3_pkg),
             (artifact["ounce"], ounce),
             (artifact["mod"], mod),
         ):
@@ -234,9 +243,24 @@ class Publish(unittest.TestCase):
         threedsx=THREEDSX,
         nds=NDS,
         gba=GBA,
+        ps3_self=PS3_SELF,
+        ps3_pkg=PS3_PKG,
     ):
         folder = self.artifacts(
-            f"artifacts-{run}", commit, data, as_file, apk, ounce, mod, version, vpk, threedsx, nds, gba
+            f"artifacts-{run}",
+            commit,
+            data,
+            as_file,
+            apk,
+            ounce,
+            mod,
+            version,
+            vpk,
+            threedsx,
+            nds,
+            gba,
+            ps3_self,
+            ps3_pkg,
         )
         args = [
             "--kind",
@@ -319,6 +343,8 @@ class Publish(unittest.TestCase):
             ("3dsx", THREEDSX),
             ("nds", NDS),
             ("gba", GBA),
+            ("self", PS3_SELF),
+            ("pkg", PS3_PKG),
             ("ounce", OUNCE),
             ("mod", MOD),
         ):
@@ -328,7 +354,8 @@ class Publish(unittest.TestCase):
             self.assertIn(f"| [{name[kind]}]({where}/{name[kind]}) | 0.0 MB | `{built_digest}` |", body)
         self.assertIn(
             f"`sha256sum -c {name['nro']}.sha256 {name['apk']}.sha256 {name['vpk']}.sha256 {name['3dsx']}.sha256 "
-            f"{name['nds']}.sha256 {name['gba']}.sha256 {name['ounce']}.sha256 {name['mod']}.sha256`",
+            f"{name['nds']}.sha256 {name['gba']}.sha256 {name['self']}.sha256 {name['pkg']}.sha256 "
+            f"{name['ounce']}.sha256 {name['mod']}.sha256`",
             body,
         )
         self.assertIn(f"- \\[ci\\] its title ([#5](https://github.com/{REPO}/pull/5))", body)
@@ -415,6 +442,17 @@ class Publish(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn(f"amberlith-{self.stem}.gba of run 41 is no GBA ROM: no AMBERLITH at byte 160", done.stderr)
         self.assertIsNone(self.find(self.tag))
+
+    def test_a_file_that_is_no_self_or_no_package_stops(self):
+        for kind, given, said in (
+            ("self", {"ps3_self": PS3_PKG}, "is no PS3 SELF"),
+            ("pkg", {"ps3_pkg": PS3_SELF}, "is no PS3 package"),
+        ):
+            with self.subTest(kind):
+                done = self.publish("nightly", self.sha, **given)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn(f"amberlith-{self.stem}.{kind} of run 41 {said}", done.stderr)
+                self.assertIsNone(self.find(self.tag))
 
     def test_a_vpk_without_the_vitas_program_stops(self):
         for vpk, said in (
@@ -566,7 +604,7 @@ class Publish(unittest.TestCase):
         self.assertEqual(message["title"], "Amberlith v0.2.0")
         self.assertEqual(
             [f["name"] for f in message["fields"]],
-            ["NRO", "APK", "VPK", "3DS", "DS", "GBA", "Switch 2", "Mod", "Source", "Since"],
+            ["NRO", "APK", "VPK", "3DS", "DS", "GBA", "PS3", "PS3 PKG", "Switch 2", "Mod", "Source", "Since"],
         )
         self.assertIn("/releases/download/v0.2.0/amberlith-0.2.0.nro", message["fields"][0]["value"])
         self.assertIn("/releases/download/v0.2.0/amberlith-0.2.0.apk", message["fields"][1]["value"])
@@ -574,9 +612,11 @@ class Publish(unittest.TestCase):
         self.assertIn("/releases/download/v0.2.0/amberlith-0.2.0.3dsx", message["fields"][3]["value"])
         self.assertIn("/releases/download/v0.2.0/amberlith-0.2.0.nds", message["fields"][4]["value"])
         self.assertIn("/releases/download/v0.2.0/amberlith-0.2.0.gba", message["fields"][5]["value"])
-        self.assertIn("/releases/download/v0.2.0/amberlith-ounce-0.2.0.zip", message["fields"][6]["value"])
-        self.assertIn("/releases/download/v0.2.0/amberlith-mod-0.2.0.zip", message["fields"][7]["value"])
-        self.assertIn("/compare/v0.1.0...v0.2.0", message["fields"][9]["value"])
+        self.assertIn("/releases/download/v0.2.0/amberlith-0.2.0.self", message["fields"][6]["value"])
+        self.assertIn("/releases/download/v0.2.0/amberlith-0.2.0.pkg", message["fields"][7]["value"])
+        self.assertIn("/releases/download/v0.2.0/amberlith-ounce-0.2.0.zip", message["fields"][8]["value"])
+        self.assertIn("/releases/download/v0.2.0/amberlith-mod-0.2.0.zip", message["fields"][9]["value"])
+        self.assertIn("/compare/v0.1.0...v0.2.0", message["fields"][11]["value"])
         self.assertIn(hashlib.sha256(NRO).hexdigest(), message["description"])
         self.assertEqual(posts[0]["body"]["allowed_mentions"], {"parse": []})
         # its build again: the files replaced, nothing said twice
@@ -631,8 +671,8 @@ class Workflows(unittest.TestCase):
         downloads = [
             step for step in steps((WORKFLOWS / "publish.yml").read_text()) if "actions/download-artifact@" in step
         ]
-        # the eight files of a release (publish-builds.py's FILES)
-        self.assertEqual((len(uploads), len(downloads)), (8, 8))
+        # the ten files of a release (publish-builds.py's FILES)
+        self.assertEqual((len(uploads), len(downloads)), (10, 10))
         for step in uploads:
             self.assertRegex(step, r"(?m)^\s+archive: false$", "build.yml uploads each file itself")
         for step in downloads:

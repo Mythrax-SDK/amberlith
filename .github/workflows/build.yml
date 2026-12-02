@@ -407,6 +407,66 @@ jobs:
           archive: false
           if-no-files-found: error
 
+  # The PS3's SELF and package (docs/PS3.md) with ps3dev's release of 2026-11-16, held to its hash: ps3toolchain's
+  # nightly of 2026-10-11 (GCC 13.2.0, binutils 2.42, newlib 1.20.0) and PSL1GHT dd4e8c9. A newer one is a change of
+  # its own, as the NRO's image is
+  ps3:
+    name: SELF and PKG (PSL1GHT)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    env:
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      PS3DEV_URL: https://github.com/ps3dev/ps3dev/releases/download/nightly-2026-11-16/ps3dev-linux-X64.tar.gz
+      PS3DEV_SHA256: 1d4a518cd0afc05dd75246d71ca016d8f8aa918ba3ec452ba92b865137afe054
+    steps:
+      # The commit itself and its whole history, for the version tags the build describes itself from, as the NRO's
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0
+      - name: Name the builds
+        id: name
+        run: |
+          version=$(cat VERSION)
+          [[ $version =~ ^[0-9][0-9A-Za-z.+-]*$ ]] || { echo "::error::VERSION holds \"$version\", not a version"; exit 1; }
+          echo "stem=$version-${SHA::7}" >> "$GITHUB_OUTPUT"
+      # Its tools for this machine (make_self, sprxlinker, pkg) link libelf, GMP, libcrypto and zlib from the system
+      - name: Install ps3dev
+        run: |
+          set -euo pipefail
+          curl -sSfL -o "$RUNNER_TEMP/ps3dev.tar.gz" "$PS3DEV_URL"
+          echo "$PS3DEV_SHA256  $RUNNER_TEMP/ps3dev.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/ps3dev.tar.gz" -C "$RUNNER_TEMP"
+          missing=$(for tool in make_self make_self_npdrm sprxlinker pkg sfo; do ldd "$RUNNER_TEMP/ps3dev/bin/$tool"; done |
+            grep 'not found' | sort -u || true)
+          [ -z "$missing" ] || { echo "::error::ps3dev's tools lack libraries: $missing"; exit 1; }
+          echo "PS3DEV=$RUNNER_TEMP/ps3dev" >> "$GITHUB_ENV"
+      - name: Build the SELF and the package
+        run: make -f ps3.mk -j"$(nproc)"
+      # The program names this commit, clean, as the NRO's version.h does: what a report from it opens with
+      - name: Check the SELF and the package name their commit
+        run: |
+          set -euo pipefail
+          hash=$(git describe --always --dirty --abbrev=7 --exclude='*')
+          case $hash in ''|*-dirty) echo "::error::the build names its commit \"$hash\""; exit 1 ;; esac
+          magic() { head -c 4 "$1" | od -An -tx1 | tr -d ' \n'; }
+          [ "$(magic build-ps3/amberlith.self)" = 53434500 ] || { echo "::error::amberlith.self is no SELF: it starts $(magic build-ps3/amberlith.self)"; exit 1; }
+          [ "$(magic build-ps3/amberlith.pkg)" = 7f504b47 ] || { echo "::error::amberlith.pkg is no package: it starts $(magic build-ps3/amberlith.pkg)"; exit 1; }
+          grep -aq "$hash" build-ps3/amberlith.elf || { echo "::error::amberlith.elf does not name $hash"; exit 1; }
+          cp build-ps3/amberlith.self "amberlith-${{ steps.name.outputs.stem }}.self"
+          cp build-ps3/amberlith.pkg "amberlith-${{ steps.name.outputs.stem }}.pkg"
+      # Not zipped: each artifact is the file itself, named after it
+      - uses: actions/upload-artifact@v7
+        with:
+          path: amberlith-${{ steps.name.outputs.stem }}.self
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: amberlith-${{ steps.name.outputs.stem }}.pkg
+          archive: false
+          if-no-files-found: error
+
   # The judge, the screens and the tools' tests on the machine itself (docs/Build.md), and the tests of
   # .github/scripts: a nightly is published only when they pass
   host:
@@ -420,14 +480,14 @@ jobs:
       - name: Run them
         run: make -f host.mk -j"$(nproc)" host-run
 
-  # A pull request's NRO, APK, VPK, 3DSX, NDS and GBA ROM, linked from a comment on it that each run rewrites, as soon
-  # as they are built (.github/scripts/pr-builds.sh). A pull request from a fork gets a token that may not write, so it gets none
+  # A pull request's NRO, APK, VPK, 3DSX, NDS, GBA ROM, SELF and package, linked from a comment on it that each run
+  # rewrites, as soon as they are built (.github/scripts/pr-builds.sh). A pull request from a fork gets a token that may not write, so it gets none
   links:
     name: Links to the builds
     if: >-
       !cancelled() && github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository
-    needs: [nro, apk, vpk, three-ds, nds, gba]
+    needs: [nro, apk, vpk, three-ds, nds, gba, ps3]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
