@@ -89,10 +89,13 @@ $(FLUIDTOOL): tools/fluid-envelope.c build-host/demo_fluidref.o
 # a TMPDIR as long as an app's cache folder on a desktop (Android's layer of ScarletNX), where the
 # support suite's scratch corner goes past 100 characters
 LONGTMP := /tmp/amberlith-a-tmpdir-as-long-as-an-app-cache-folder-on-a-desktop-runner
+# The second run's stack, in KiB: the PS3's main thread's, the least a frontend gives the whole
+# engine, so a frame or a chain of them past it fails here and not only on that console
+HOSTSTACK := 1024
 
 host-run: $(HOSTOUT) $(HOSTWORDS) $(FLUIDTOOL) $(LAYERTEST) $(MODTEST)
 	./$(HOSTOUT)
-	cd / && exec $(CURDIR)/$(HOSTOUT)
+	cd / && ulimit -s $(HOSTSTACK) && exec $(CURDIR)/$(HOSTOUT)
 	mkdir -p $(LONGTMP) && TMPDIR=$(LONGTMP) ./$(HOSTOUT) support
 	./$(HOSTWORDS) reference
 	./build-host/nvnlayer-test-55
