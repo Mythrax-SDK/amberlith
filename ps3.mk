@@ -61,8 +61,18 @@ $(BUILD)/%.o: %.c ps3.mk
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+# The link, kept only when the main thread's stack its process parameters ask lv2 for (the sixth
+# word of .sys_proc_param, big-endian) is 0x00100000: 1 MiB in bytes, the unit lv2 reads
+OBJCOPY := $(PS3DEV)/ppu/bin/ppu-objcopy
 $(BUILD)/amberlith.elf: $(OBJECTS)
-	$(CC) $(LDFLAGS) $(WRAPS) $^ $(LIBS) -o $@
+	$(CC) $(LDFLAGS) $(WRAPS) $^ $(LIBS) -o $@.linked
+	$(OBJCOPY) -O binary --only-section=.sys_proc_param $@.linked $(BUILD)/sys_proc_param.bin
+	@stack=$$(od -An -tx1 -j20 -N4 $(BUILD)/sys_proc_param.bin | tr -d ' \n'); \
+	if [ "$$stack" != 00100000 ]; then \
+		echo "ps3.mk: the process parameters ask lv2 for a main stack of 0x$$stack bytes, not 0x00100000 (1 MiB)" >&2; \
+		exit 1; \
+	fi
+	mv $@.linked $@
 
 # The program lv2 loads: stripped, with each import's stub filled in from the modules' tables
 $(BUILD)/eboot.elf: $(BUILD)/amberlith.elf

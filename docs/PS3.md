@@ -61,8 +61,12 @@ Four things PSL1GHT and lv2 give a program differently from the other machines, 
   `CLOCK_MONOTONIC` from the time since the system started (`sys_time_get_system_time`, in microseconds), and the
   sleep from `sys_timer_usleep`, rounded up to the microsecond. `ps3/libc.h`, put before every source (`-include`),
   declares them, and declares `struct timeval` before PSL1GHT's `sys/socket.h` names it.
-- **A larger main thread's stack.** lv2 gives the main thread the stack the program's process parameters ask for:
-  `SYS_PROCESS_PARAM` in `ps3/frontend.c` asks for 1 MiB, the most there is, which the judge's support cases need.
+- **A larger main thread's stack.** lv2 gives the main thread the stack the program's process parameters ask for, in
+  bytes: `SYS_PROCESS_PARAM` in `ps3/frontend.c` asks for 1 MiB (`0x100000`), the most there is, which the judge's
+  journal and launch cases need, one of their frames 337 KiB on the PPU. PSL1GHT's `SYS_PROCESS_SPAWN_STACK_SIZE_1M`
+  (`0x70`) is no size to lv2: a console given it made the stack 64 KiB, and the program ended at its first frame of
+  58 KiB; an emulator that reads it as 1 MiB hides that. `ps3.mk` refuses an ELF whose `.sys_proc_param` asks for anything but `0x00100000`, and each launch
+  notes the stack lv2 gave, and says when it is less.
 - **A folder for temporary files.** The support suite writes its checks under `TMPDIR`; the frontend makes
   `tmp` in its root and names it there.
 

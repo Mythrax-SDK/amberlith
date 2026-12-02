@@ -13,6 +13,7 @@
 #include <string.h>
 #include <sys/process.h>
 #include <sys/stat.h>
+#include <sys/thread.h>
 
 #include "mode.h"
 #include "platform.h"
@@ -58,10 +59,34 @@ static struct {
     },
 };
 
-// The main thread's priority, lv2's usual for a program's, and its stack, which the process
-// parameters give lv2: the most it takes, 1 MiB, which the judge's support cases need for the
-// records they keep on it, as on the other frontends.
-SYS_PROCESS_PARAM(1001, SYS_PROCESS_SPAWN_STACK_SIZE_1M)
+/// The main thread's stack the process parameters ask lv2 for, in bytes, as lv2 reads them: the
+/// most it gives, which the judge's journal and launch cases need for the records they keep on it,
+/// one frame of up to 337 KiB on the PPU. PSL1GHT's SYS_PROCESS_SPAWN_STACK_SIZE_1M (0x70) is no
+/// size there: a console given it made the stack 64 KiB, and the program ended at its first frame
+/// of 58 KiB, where an emulator that takes it for 1 MiB runs on.
+#define PS3_MAIN_STACK (1024u * 1024u)
+
+// The main thread's priority, lv2's usual for a program's, and its stack
+SYS_PROCESS_PARAM(1001, PS3_MAIN_STACK)
+
+/// The stack lv2 gave the main thread, in the report: a launch given less than PS3_MAIN_STACK says
+/// so before a frame past it ends the program.
+static void NoteStack(void) {
+    sys_ppu_thread_stack_t stack = {};
+    const s32 asked = sysThreadGetStackInformation(&stack);
+    if (asked != 0) {
+        ReportNote("ps3: sys_ppu_thread_get_stack_information returned 0x%08lx, so the main thread's "
+                   "stack is not known; the process parameters ask for %u KiB",
+                   (unsigned long)(u32)asked, PS3_MAIN_STACK / 1024u);
+    } else if (stack.size < PS3_MAIN_STACK) {
+        ReportNote("ps3: lv2 gave the main thread a stack of %lu KiB, under the %u KiB the process "
+                   "parameters ask for: a case whose frames pass it ends the program",
+                   (unsigned long)stack.size / 1024u, PS3_MAIN_STACK / 1024u);
+    } else {
+        ReportNote("ps3: the main thread's stack is %lu KiB, as the process parameters ask",
+                   (unsigned long)stack.size / 1024u);
+    }
+}
 
 /// @p path made, when it is not there: a folder lv2 refuses goes on the log with its errno, and
 /// the runner says what it cannot write under it.
@@ -98,6 +123,7 @@ int main(void) {
     }
     const uint32_t families = RunnerFamilies(runner, &mode);
     RunnerApplyMode(runner, &mode);
+    NoteStack();
     if (runner->plan.start == JOURNAL_FRESH && mode.detailed) {
         ReportNote("detailed: the PS3's frontend has no screens, so the run leaves once its "
                    "report is closed, as a quick one does");
