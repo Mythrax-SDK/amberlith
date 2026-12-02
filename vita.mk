@@ -29,7 +29,7 @@ VITA2D_URL := https://raw.githubusercontent.com/xerpi/libvita2d/$(VITA2D)/libvit
 SHADERS    := clear_v clear_f texture_v texture_f
 SHADER_OBJ := $(SHADERS:%=$(BUILD)/shaders/%_gxp.o)
 
-SOURCES := $(shell grep -v '^\#' source/portable.txt) vita/platform_vita.c vita/frontend.c vita/gxm.c vita/printf.c
+SOURCES := $(shell grep -v '^\#' source/portable.txt) vita/platform_vita.c vita/frontend.c vita/gxm.c newlib/printf.c
 OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(SOURCES))
 CFLAGS  := -std=c23 -O2 -g -Wall -Wextra -Werror -Wno-unused-parameter -MMD -MP -Isource -Ivita \
            -DAMBERLITH_VERSION='"$(APP_VERSION)"' -DAMBERLITH_BUILD='"$(APP_BUILD)"' \
@@ -52,7 +52,7 @@ $(BUILD)/%.o: %.c vita.mk
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-# The printf family through vita/printf.c, which gives newlib the C99 size formats it lacks
+# The printf family through newlib/printf.c, which gives newlib the C99 size formats it lacks
 WRAPS   := -Wl,--wrap=snprintf,--wrap=vsnprintf,--wrap=fprintf,--wrap=vfprintf,--wrap=printf
 
 $(BUILD)/amberlith.elf: $(OBJECTS) $(SHADER_OBJ)
