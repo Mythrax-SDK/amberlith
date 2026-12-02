@@ -18,6 +18,11 @@
   License 2.1, in its `COPYING`.
 - **libgba**, https://github.com/devkitPro/libgba: the GBA's library (`gba.mk`), as devkitPro's devkitARM container
   holds it. LGPL, with its exception that static linking makes no derivative work, in its `libgba_license.txt`.
+- **PSL1GHT**, https://github.com/ps3dev/PSL1GHT, and **ps3toolchain**, https://github.com/ps3dev/ps3toolchain:
+  the PS3's library and the PPU's toolchain the PS3 frontend builds with (`ps3.mk`), as ps3dev's release of
+  2026-11-16 (https://github.com/ps3dev/ps3dev) holds them. PSL1GHT under the MIT licence, in its `LICENSE`
+  (copyright 2011 PSL1GHT Development Team); ps3toolchain's scripts under BSD-2-Clause; GCC, binutils and newlib
+  under their own.
 - **libnx**, https://github.com/switchbrew/libnx: the library every call to the console's services
   goes through. ISC licence, in its `LICENSE.md` (copyright 2017-2018 libnx Authors).
 - **deko3d**, https://github.com/devkitPro/deko3d: the graphics library the drawing suites use, which

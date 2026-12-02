@@ -10,6 +10,7 @@
 * [The 3DS's 3DSX](#the-3dss-3dsx)
 * [The DS's NDS](#the-dss-nds)
 * [The GBA ROM](#the-gba-rom)
+* [The PS3's SELF and package](#the-ps3s-self-and-package)
 * [The host build](#the-host-build)
 * [Commit messages](#commit-messages)
 
@@ -105,6 +106,15 @@ DEVKITPRO=/opt/devkitpro make -f gba.mk
 
 `build-gba/amberlith.gba`, with devkitARM and libgba in `DEVKITPRO`; what it needs, what fits in its memory, how it
 runs and how its report is read back are in [On the GBA](GBA.md#build-it).
+
+## The PS3's SELF and package
+
+```sh
+PS3DEV=$HOME/ps3dev make -f ps3.mk
+```
+
+`build-ps3/amberlith.self` and `build-ps3/amberlith.pkg`, with ps3dev's release (the PPU's toolchain and PSL1GHT) in
+`PS3DEV`; which release, what the frontend gives itself and how it runs are in [On the PS3](PS3.md#build-it).
 
 ## The host build
 

@@ -14,7 +14,8 @@ runs a pinned release of it on every pull request, so a case here is a rule Scar
   is the list of cases a machine is known to end on.
 - Frontends ([Frontends](docs/Frontends.md)): the NRO (`source/main.c`, `Makefile`), the Switch 2 ExeFS (`ounce/`,
   `ounce.mk`), a mod of a game (`mod/`, `mod.mk`), Android (`android/`), the Vita (`vita/`, `vita.mk`), the 3DS
-  (`3ds/`, `3ds.mk`), the DS (`nds/`, `nds.mk`), the GBA (`gba/`, `gba.mk`), and the host build (`host.mk`).
+  (`3ds/`, `3ds.mk`), the DS (`nds/`, `nds.mk`), the GBA (`gba/`, `gba.mk`), the PS3 (`ps3/`, `ps3.mk`), and the host
+  build (`host.mk`).
 - `docs/families/`: one page a family, its suites and cases. `docs/cases.tsv`: the catalogue of every case.
 - `tools/`: the scripts and their tests. `.github/`: the CI and the release scripts. `hooks/`: the commit hook.
 
@@ -63,6 +64,7 @@ the ScarletNX pull request's body. The case binds ScarletNX's CI once a release 
 | 3DSX | `make -f 3ds.mk` | `DEVKITPRO` set, with devkitARM and libctru in it ([On the 3DS](docs/3DS.md)) |
 | NDS | `make -f nds.mk` | `DEVKITPRO` set, with devkitARM, libnds and calico in it ([On the DS](docs/DS.md)) |
 | GBA | `make -f gba.mk` | `DEVKITPRO` set, with devkitARM and libgba in it ([On the GBA](docs/GBA.md)) |
+| SELF, PKG | `make -f ps3.mk` | `PS3DEV` set, ps3dev's release with the PPU's toolchain and PSL1GHT ([On the PS3](docs/PS3.md)) |
 
 The mode file chooses what runs ([Mode file](docs/ModeFile.md)); `quick all` runs every family that needs nobody.
 In ScarletNX: `scripts/amberlith.py run --runtime <build>/scarletnx --nro amberlith-<version>.nro --out <folder>
@@ -104,10 +106,11 @@ change; a fix to a commit already pushed is a commit of its own.
 
 ## C by target
 
-The Vita frontend (`vita/`) and the 3DS, DS and GBA frontends are C23 (`-std=c23`; the DS and the GBA `-std=gnu23` for
-their libraries' headers), written by [Code style](docs/CodeStyle.md): `static_assert`, `[[...]]`, `alignas`,
-`nullptr`, `= {0}` over `memset`, no undefined or implementation-defined behaviour, one `g_<file>` global a file, no
-pointer kept in data, one allocation an owner. Everything else is C11: `host.mk`, the NRO, the ExeFS and the mod,
+The Vita frontend (`vita/`) and the 3DS, DS, GBA and PS3 frontends are C23 (`-std=c23`; the DS and the GBA
+`-std=gnu23` and the PS3 GCC 13's `-std=gnu2x` for their libraries' headers; `newlib/`, which the Vita and the PS3
+share, too), written by [Code style](docs/CodeStyle.md): `static_assert`, `[[...]]`, `alignas`, `nullptr`, `= {0}`
+over `memset`, no undefined or implementation-defined behaviour, one `g_<file>` global a file, no pointer kept in data,
+one allocation an owner. Everything else is C11: `host.mk`, the NRO, the ExeFS and the mod,
 Android and `tools/vklayer`. Do not move the rest of the repo to C23 until that is asked.
 
 ## Never
@@ -119,8 +122,8 @@ Android and `tools/vklayer`. Do not move the rest of the repo to C23 until that 
 
 ## Not covered yet (TODO)
 
-- The 3DS's and the DS's frontends run the judge and the libc family, none of their own suites yet, and the GBA's
-  adds its video suite alone (gbavideo): a ScarletNX change to the 3DS's or the DS's driver gets a case there only when
-  the engine's suites can ask it, one to the GBA's video a gbavideo case. The DS and the GBA run the references of
+- The 3DS's, the DS's and the PS3's frontends run the judge and the libc family, none of their own suites yet (the
+  PS3's RSX is the next), and the GBA's adds its video suite alone (gbavideo): a ScarletNX change to the 3DS's or the
+  DS's driver gets a case there only when the engine's suites can ask it, one to the GBA's video a gbavideo case. The DS and the GBA run the references of
   their own suites alone ([On the DS](docs/DS.md#what-fits-in-its-memory),
   [On the GBA](docs/GBA.md#what-fits-in-its-memory)).

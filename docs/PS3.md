@@ -1,0 +1,94 @@
+# On the PS3
+
+## Index
+
+* [The program and its package](#the-program-and-its-package)
+  * [Build it](#build-it)
+  * [What the frontend gives itself](#what-the-frontend-gives-itself)
+  * [Run it](#run-it)
+  * [What it runs](#what-it-runs)
+* [Where it leaves its report](#where-it-leaves-its-report)
+
+## The program and its package
+
+`ps3/` is Amberlith's PS3 frontend ([Frontends](Frontends.md)): one PPU program, built with PSL1GHT, whose code holds
+the engine and the libc family's cases, the same C the NRO runs (`source/portable.txt`). `ps3.mk` makes it three ways:
+`amberlith.elf`, with its symbols, for a debugger; `amberlith.self`, the SELF a console with custom firmware, a loader
+such as ps3load and an emulator start; and `amberlith.pkg`, the package that installs it on the home menu as
+`AMBR00001`, with its `PARAM.SFO` (`ps3/sfo.xml`) and its cover (`ps3/ICON0.PNG`, from `make icon`). Every machine
+that runs it writes the same report, so a case that passes on the console and fails in an emulator names something the
+emulator does differently.
+
+The PS3 is the first machine Amberlith runs on whose processor is big-endian: the Cell's PPU, a 64-bit PowerPC, with
+`long` and pointers of 64 bits and a `long double` that is a `double`. A case that reads the bytes of a value it did not
+write as bytes answers differently there, which is the engine's to fix, never the machine's.
+
+### Build it
+
+```sh
+export PS3DEV=$HOME/ps3dev            # where ps3dev's release is unpacked
+make -f ps3.mk                        # build-ps3/amberlith.self and build-ps3/amberlith.pkg
+```
+
+It needs the PPU's toolchain and PSL1GHT, both in ps3dev's prebuilt release, which unpacks in a folder of the user's
+with no root. The CI builds with its nightly of 2026-11-16 (`nightly-2026-11-16`, `ps3dev-linux-X64.tar.gz`), held to
+the release's SHA-256: ps3toolchain's nightly of 2026-10-11, with GCC 13.2.0, binutils 2.42 and newlib 1.20.0 for the
+PPU; PSL1GHT at `dd4e8c9`; ps3libraries at `f671e11` (its `build.txt` names each). The way the CI installs it:
+
+```sh
+curl -sSfL -o ps3dev.tar.gz \
+  https://github.com/ps3dev/ps3dev/releases/download/nightly-2026-11-16/ps3dev-linux-X64.tar.gz
+echo "1d4a518cd0afc05dd75246d71ca016d8f8aa918ba3ec452ba92b865137afe054  ps3dev.tar.gz" | sha256sum -c -
+tar xzf ps3dev.tar.gz                 # ./ps3dev
+export PS3DEV=$PWD/ps3dev
+```
+
+Its tools for the host (`make_self`, `sprxlinker`, `pkg`) link libelf, GMP, OpenSSL's libcrypto and zlib from the
+system. C only, in C23 as GCC 13 names it (`-std=gnu2x -Wall -Wextra -Werror`), GNU's for PSL1GHT's headers, which
+write inline assembly with `asm`, and which the build takes as the system's (`-isystem`); the engine's C11 compiles
+unchanged under it. The build names itself from `VERSION` and git as the NRO's does ([Versions](Versions.md)), so a
+report's folder is the commit's.
+
+### What the frontend gives itself
+
+Four things PSL1GHT and lv2 give a program differently from the other machines, which the frontend sets itself:
+
+- **C99's size formats.** PSL1GHT's newlib is built without them, as VitaSDK's is: `%zu` prints its letters and
+  leaves the arguments out of step. `newlib/printf.c`, the Vita's too, wraps the printf family (`--wrap` in `ps3.mk`)
+  and makes each `z`, `j` and `t` an `l`, the width of `size_t`, `intmax_t` and `ptrdiff_t` there.
+- **The POSIX clock.** PSL1GHT's newlib has no `clock_gettime` and no `nanosleep`. `ps3/libc.c` gives both over lv2's
+  own calls, as its `gettimeofday` and `usleep` already are: `CLOCK_REALTIME` from `sys_time_get_current_time`,
+  `CLOCK_MONOTONIC` from the time since the system started (`sys_time_get_system_time`, in microseconds), and the
+  sleep from `sys_timer_usleep`, rounded up to the microsecond. `ps3/libc.h`, put before every source (`-include`),
+  declares them, and declares `struct timeval` before PSL1GHT's `sys/socket.h` names it.
+- **A larger main thread's stack.** lv2 gives the main thread the stack the program's process parameters ask for:
+  `SYS_PROCESS_PARAM` in `ps3/frontend.c` asks for 1 MiB, the most there is, which the judge's support cases need.
+- **A folder for temporary files.** The support suite writes its checks under `TMPDIR`; the frontend makes
+  `tmp` in its root and names it there.
+
+### Run it
+
+- On a console with custom firmware: install `amberlith.pkg` from the package manager and open Amberlith from the
+  home menu, or send `amberlith.self` with ps3load.
+- In xspe (scarletnx/xspe): `kit --no-gpu --deterministic --fs-root DIR --tty tty.log amberlith.self`, the mode file at
+  `DIR/dev_hdd0/game/AMBR00001/USRDIR/mode`. The program draws nothing, so `--no-gpu` runs it whole. PSL1GHT makes
+  its heap of lv2's `sys_mmapper` calls, which an emulator has to give before the program can open a file: without
+  them every line still goes to the TTY.
+- In another emulator that installs a package or boots a SELF: as on the console. The report lands in the emulator's
+  own `dev_hdd0`.
+
+No screens: a run leaves once its report is closed, whatever the mode file says, as the Vita's does.
+
+### What it runs
+
+The judge first, always; then the libc family whole: libc, the C library alone (PSL1GHT's newlib); system, PSL1GHT's
+threads (its pthreads over lv2's) and the clock above; socket, the network module's sockets on loopback, brought up by
+`netInitialize` ([libc](families/Libc.md)). The PS3's own suites come after these as they are written: its RSX through
+PSL1GHT's `rsx` library, as the Vita's gxm suite asks its GPU, is the first.
+
+## Where it leaves its report
+
+`/dev_hdd0/game/AMBR00001/USRDIR/`, the folder its package installs, laid out as `sdmc:/amberlith/` is on the Switch
+([The report](Report.md)): the mode file, the crash list and `runs/<commit>/report.jsonl`; the frontend makes the
+folders when a SELF started on its own finds them missing. Every line also goes to lv2's TTY (`sys_tty_write`, channel
+0), which a debugging console's tools and an emulator print.

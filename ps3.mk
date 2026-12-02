@@ -1,0 +1,83 @@
+# SPDX-FileCopyrightText: Copyright 2026 Amberlith contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The PS3's frontend (docs/Frontends.md, docs/PS3.md): the engine and the libc family's cases, as
+# every frontend compiles them (source/portable.txt), with ps3/'s own, into a PPU program in C23:
+# amberlith.elf, the SELF a console with custom firmware and an emulator start, and the package
+# that installs it as AMBR00001.
+#   make -f ps3.mk             with PS3DEV set, as ps3dev's release sets it
+
+ifeq ($(strip $(PS3DEV)),)
+$(error Set PS3DEV first, e.g. export PS3DEV=/usr/local/ps3dev)
+endif
+
+# Where ppu-gcc's specs find PSL1GHT's start files and lv2.ld: in ps3dev's release, PS3DEV itself
+PSL1GHT ?= $(PS3DEV)
+export PSL1GHT
+
+BUILD   := build-ps3
+BIN     := $(PS3DEV)/bin
+CC      := $(PS3DEV)/ppu/bin/ppu-gcc
+STRIP   := $(PS3DEV)/ppu/bin/ppu-strip
+# The title it installs as, its name on the home menu, and the package's content ID
+TITLE_ID   := AMBR00001
+APP_TITLE  := Amberlith
+CONTENT_ID := UP0001-$(TITLE_ID)_00-0000000000000000
+
+# The version and the build as the console's Makefile names them (docs/Versions.md)
+APP_VERSION := $(strip $(shell cat VERSION))
+APP_BUILD   := $(strip $(shell git describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null || echo unknown))
+APP_HASH    := $(strip $(shell git describe --always --dirty --abbrev=7 --exclude='*' 2>/dev/null || echo unknown))
+
+# The Cell's PPU with its FPU, as PSL1GHT's rules build every program
+ARCH    := -mhard-float -fmodulo-sched -ffunction-sections -fdata-sections
+SOURCES := $(shell grep -v '^\#' source/portable.txt) ps3/platform_ps3.c ps3/frontend.c ps3/libc.c \
+           newlib/printf.c
+OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(SOURCES))
+# C23 as GCC 13 names it, with GNU's asm for PSL1GHT's headers, which take the system's place
+# (-isystem); ps3/libc.h before every source gives the engine the POSIX clock PSL1GHT's newlib
+# lacks
+CFLAGS  := -std=gnu2x -O2 -g -Wall -Wextra -Werror -Wno-unused-parameter -MMD -MP $(ARCH) \
+           -Isource -Ips3 -isystem $(PS3DEV)/ppu/include -include ps3/libc.h \
+           -DAMBERLITH_VERSION='"$(APP_VERSION)"' -DAMBERLITH_BUILD='"$(APP_BUILD)"' \
+           -DAMBERLITH_HASH='"$(APP_HASH)"'
+LDFLAGS := $(ARCH) -Wl,-Map,$(BUILD)/amberlith.map -L$(PS3DEV)/ppu/lib
+LIBS    := -lnet -lnetctl -lsysmodule -lpthread -lrt -llv2 -lm
+# The printf family through newlib/printf.c, which gives PSL1GHT's newlib the C99 size formats it
+# lacks
+WRAPS   := -Wl,--wrap=snprintf,--wrap=vsnprintf,--wrap=fprintf,--wrap=vfprintf,--wrap=printf
+
+.PHONY: all clean
+all: $(BUILD)/amberlith.self $(BUILD)/amberlith.pkg
+
+# An object again when this file changes its flags
+$(BUILD)/%.o: %.c ps3.mk
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/amberlith.elf: $(OBJECTS)
+	$(CC) $(LDFLAGS) $(WRAPS) $^ $(LIBS) -o $@
+
+# The program lv2 loads: stripped, with each import's stub filled in from the modules' tables
+$(BUILD)/eboot.elf: $(BUILD)/amberlith.elf
+	$(STRIP) $< -o $@
+	$(BIN)/sprxlinker $@
+
+$(BUILD)/amberlith.self: $(BUILD)/eboot.elf
+	$(BIN)/make_self $< $@
+
+$(BUILD)/pkg/PARAM.SFO: ps3/sfo.xml
+	@mkdir -p $(dir $@)
+	$(BIN)/sfo --title "$(APP_TITLE)" --appid "$(TITLE_ID)" -f $< $@
+
+# The package that installs it on the home menu: EBOOT.BIN, its PARAM.SFO and its cover
+$(BUILD)/amberlith.pkg: $(BUILD)/eboot.elf $(BUILD)/pkg/PARAM.SFO ps3/ICON0.PNG
+	@mkdir -p $(BUILD)/pkg/USRDIR
+	cp ps3/ICON0.PNG $(BUILD)/pkg/ICON0.PNG
+	$(BIN)/make_self_npdrm $< $(BUILD)/pkg/USRDIR/EBOOT.BIN $(CONTENT_ID)
+	$(BIN)/pkg --contentid $(CONTENT_ID) $(BUILD)/pkg/ $@
+
+clean:
+	rm -rf $(BUILD)
+
+-include $(OBJECTS:.o=.d)

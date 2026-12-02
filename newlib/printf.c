@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: Copyright 2026 Amberlith contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// A newlib built without C99's size modifiers, as VitaSDK's is: its newlib.h has
+// A newlib built without C99's size modifiers, as VitaSDK's and PSL1GHT's are: their newlib.h has
 // _WANT_IO_C99_FORMATS undefined, so %zu, %jd and %td print the letters and leave the arguments
 // out of step, which the next %s then reads as a pointer. The engine prints sizes with %zu
-// everywhere, so such a frontend wraps the printf family (vita.mk: --wrap): each format has z, j
-// and t made the modifier of the type as wide as size_t, intmax_t and ptrdiff_t are there (none, l
-// or ll), and the library prints the rest as it does.
+// everywhere, so those frontends wrap the printf family (vita.mk, ps3.mk: --wrap): each format has
+// z, j and t made the modifier of the type as wide as size_t, intmax_t and ptrdiff_t are there
+// (none, l or ll), and the library prints the rest as it does.
 
 #include <stdarg.h>
 #include <stddef.h>
