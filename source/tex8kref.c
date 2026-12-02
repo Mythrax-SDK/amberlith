@@ -140,17 +140,27 @@ void Tex8kBlock(const Tex8kFormat *format, uint32_t bx, uint32_t by, uint32_t sa
     }
 }
 
+/// @p word as a little-endian machine stores it: swapped where the processor is big-endian.
+static uint32_t LittleEndianWord(uint32_t word) {
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    return __builtin_bswap32(word);
+#else
+    return word;
+#endif
+}
+
 void Tex8kFillBlocks(const Tex8kFormat *format, uint8_t *out, size_t pitch, uint32_t bx0,
                      uint32_t by0, uint32_t across, uint32_t rows, uint32_t salt) {
     for (uint32_t r = 0; r < rows; ++r) {
         uint8_t *const row = out + (size_t)r * pitch;
         const uint32_t by = by0 + r;
         if (format->kind == TEX8K_RGBA8) {
-            // The 256 MiB upload's row, a word at a time: what Tex8kBlock gives, written fast.
+            // The 256 MiB upload's row, a word at a time: what Tex8kBlock gives, written fast, its
+            // bytes least significant first on a big-endian processor too (the PS3's).
             const uint32_t base = by << 13 | Tex8kRgba8Salt(salt) << 26;
             uint32_t *const words = (uint32_t *)(void *)row;
             for (uint32_t i = 0; i < across; ++i) {
-                words[i] = base | (bx0 + i);
+                words[i] = LittleEndianWord(base | (bx0 + i));
             }
             continue;
         }
