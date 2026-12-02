@@ -252,9 +252,10 @@ validate: $(TARGET).nro
 .PHONY: validate
 
 # The cover from Wimsy as Amberlith, 256 by 256 baseline JPEG as the loader wants it, at 48 by 48
-# as the 3DS's launcher wants it, at 32 by 32 in 16 colours as a DS menu wants it, and the picture
-# of her the start screen draws. Only when the drawing changes: the cover, the JPEG, the PNG, the
-# BMP and the picture's source are committed so a build needs none of the tools.
+# as the 3DS's launcher wants it, at 32 by 32 in 16 colours as a DS menu wants it, at 176 by 176 on
+# the 320 by 176 of a PS3 title's ICON0.PNG, and the picture of her the start screen draws. Only
+# when the drawing changes: the cover, the JPEG, the PNGs, the BMP and the picture's source are
+# committed so a build needs none of the tools.
 icon: static/wimsy-amberlith.svg tools/cover.py
 	python3 tools/cover.py
 	@mkdir -p $(BUILD)
@@ -264,6 +265,8 @@ icon: static/wimsy-amberlith.svg tools/cover.py
 	magick $(BUILD)/icon-3ds.png -background '#1b1b1f' -alpha remove -alpha off -strip 3ds/icon.png
 	rsvg-convert -w 32 -h 32 static/icon.svg -o $(BUILD)/icon-nds.png
 	magick $(BUILD)/icon-nds.png -background '#1b1b1f' -alpha remove -alpha off -colors 16 -type Palette -compress none BMP3:nds/icon.bmp
+	rsvg-convert -w 176 -h 176 static/icon.svg -o $(BUILD)/icon-ps3.png
+	magick $(BUILD)/icon-ps3.png -background '#1b1b1f' -gravity center -extent 320x176 -alpha remove -alpha off -strip ps3/ICON0.PNG
 wimsy-picture: static/wimsy-amberlith.svg tools/wimsy-picture.py
 	python3 tools/wimsy-picture.py
 .PHONY: icon wimsy-picture
