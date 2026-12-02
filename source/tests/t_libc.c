@@ -530,7 +530,8 @@ static void UdpEcho(void) {
     if (!ReportStart(SOCKET, NAME)) {
         return;
     }
-    char why[128] = "";
+    // Room for the failure's four counts at their widest, which 128 bytes cut
+    char why[192] = "";
     struct sockaddr_in to, from;
     const int a = BindLoopback(SOCK_DGRAM, &to, why, sizeof(why));
     const int b = a >= 0 ? BindLoopback(SOCK_DGRAM, &from, why, sizeof(why)) : -1;
