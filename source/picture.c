@@ -466,9 +466,12 @@ bool PictureRemoveSuite(const char *suite) {
         if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
             continue;
         }
+        // A name past 255 bytes, which a C library with a longer d_name can give (PSL1GHT's newlib:
+        // 1024), is not cut into the path of some other file: it stays, and the removal says so
         char path[sizeof(directory) + 256];
-        snprintf(path, sizeof(path), "%s/%s", directory, entry->d_name);
-        removed = remove(path) == 0 && removed;
+        const int named = snprintf(path, sizeof(path), "%s/%s", directory, entry->d_name);
+        const bool whole = named > 0 && (size_t)named < sizeof(path);
+        removed = whole && remove(path) == 0 && removed;
     }
     closedir(listing);
     return rmdir(directory) == 0 && removed;
