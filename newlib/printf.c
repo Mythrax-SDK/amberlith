@@ -1,15 +1,16 @@
 // SPDX-FileCopyrightText: Copyright 2026 Amberlith contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// VitaSDK's newlib formats no C99 size modifiers: its newlib.h has _WANT_IO_C99_FORMATS undefined,
-// so %zu, %jd and %td print the letters and leave the arguments out of step, which the next %s
-// then reads as a pointer. The engine prints sizes
-// with %zu everywhere, so the Vita's build wraps its printf family (vita.mk, --wrap): each format
-// has z made l (size_t is an unsigned long's width there), j made ll (intmax_t a long long's) and
-// t taken out (ptrdiff_t an int's), and the library prints the rest as it does.
+// A newlib built without C99's size modifiers, as VitaSDK's is: its newlib.h has
+// _WANT_IO_C99_FORMATS undefined, so %zu, %jd and %td print the letters and leave the arguments
+// out of step, which the next %s then reads as a pointer. The engine prints sizes with %zu
+// everywhere, so such a frontend wraps the printf family (vita.mk: --wrap): each format has z, j
+// and t made the modifier of the type as wide as size_t, intmax_t and ptrdiff_t are there (none, l
+// or ll), and the library prints the rest as it does.
 
 #include <stdarg.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,8 +23,16 @@ int __wrap_snprintf(char *out, size_t size, const char *format, ...);
 int __wrap_fprintf(FILE *stream, const char *format, ...);
 int __wrap_printf(const char *format, ...);
 
-static_assert(sizeof(size_t) == sizeof(unsigned long), "z is printed as l");
-static_assert(sizeof(long long) == 8 && sizeof(ptrdiff_t) == sizeof(int), "j as ll, t as nothing");
+/// The modifier newlib reads as a value @p bytes wide: an int's none, a long's l, a long long's ll.
+#define WIDTH_MODIFIER(bytes) ((bytes) == sizeof(int) ? "" : (bytes) == sizeof(long) ? "l" : "ll")
+static_assert(sizeof(size_t) == sizeof(int) || sizeof(size_t) == sizeof(long) ||
+                  sizeof(size_t) == sizeof(long long),
+              "z is printed as an int, a long or a long long");
+static_assert(sizeof(intmax_t) == sizeof(long) || sizeof(intmax_t) == sizeof(long long),
+              "j is printed as a long or a long long");
+static_assert(sizeof(ptrdiff_t) == sizeof(int) || sizeof(ptrdiff_t) == sizeof(long) ||
+                  sizeof(ptrdiff_t) == sizeof(long long),
+              "t is printed as an int, a long or a long long");
 
 /// @p format with each conversion's z, j and t modifiers as the library takes them, into @p out
 /// (@p size bytes): nullptr when it does not fit, and the caller makes room.
@@ -47,13 +56,17 @@ static const char *Translate(const char *format, char *out, size_t size) {
         if (*p == '\0') {
             break;
         }
-        if (*p == 'z') {
-            out[used++] = 'l';
-        } else if (*p == 'j') {
-            out[used++] = 'l';
-            out[used++] = 'l';
-        } else if (*p != 't') {
+        const char *modifier = *p == 'z'   ? WIDTH_MODIFIER(sizeof(size_t))
+                               : *p == 'j' ? WIDTH_MODIFIER(sizeof(intmax_t))
+                               : *p == 't' ? WIDTH_MODIFIER(sizeof(ptrdiff_t))
+                                           : nullptr;
+        if (modifier == nullptr) {
             out[used++] = *p;
+            continue;
+        }
+        // at most two letters, where the one they stand for had room
+        for (; *modifier != '\0'; ++modifier) {
+            out[used++] = *modifier;
         }
     }
     out[used] = '\0';

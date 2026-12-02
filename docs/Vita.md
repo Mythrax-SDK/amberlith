@@ -32,8 +32,8 @@ not give the engine as the other machines do, which the frontend gives itself:
 
 - **C99's size formats.** VitaSDK's newlib is built without them (its `newlib.h` leaves `_WANT_IO_C99_FORMATS`
   undefined): it prints `%zu`, `%jd` and `%td` as their letters and leaves the arguments out of step, so a `%s` after
-  one reads a number as a pointer. The engine prints sizes with `%zu`, so `vita/printf.c` wraps the printf family
-  (`--wrap` in `vita.mk`): `z` becomes `l`, `j` `ll`, and `t` goes, which are the same widths there. `%a`, C99's too,
+  one reads a number as a pointer. The engine prints sizes with `%zu`, so `newlib/printf.c` wraps the printf family
+  (`--wrap` in `vita.mk`): `z` and `t` go, an `int`'s width there, and `j` becomes `ll`. `%a`, C99's too,
   stays as the library has it; the engine prints none.
 - **A larger main thread's stack.** The kernel gives 256 KiB when the program names none, and the judge's support
   cases keep larger records on it: `sceUserMainThreadStackSize` asks for 4 MiB.
