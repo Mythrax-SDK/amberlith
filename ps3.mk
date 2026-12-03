@@ -32,6 +32,7 @@ APP_HASH    := $(strip $(shell git describe --always --dirty --abbrev=7 --exclud
 # The Cell's PPU with its FPU, as PSL1GHT's rules build every program
 ARCH    := -mhard-float -fmodulo-sched -ffunction-sections -fdata-sections
 SOURCES := $(shell grep -v '^\#' source/portable.txt) ps3/platform_ps3.c ps3/frontend.c ps3/libc.c \
+           ps3/screen.c \
            newlib/printf.c
 OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(SOURCES))
 # C23 as GCC 13 names it, with GNU's asm for PSL1GHT's headers, which take the system's place
@@ -42,7 +43,9 @@ CFLAGS  := -std=gnu2x -O2 -g -Wall -Wextra -Werror -Wno-unused-parameter -MMD -M
            -DAMBERLITH_VERSION='"$(APP_VERSION)"' -DAMBERLITH_BUILD='"$(APP_BUILD)"' \
            -DAMBERLITH_HASH='"$(APP_HASH)"'
 LDFLAGS := $(ARCH) -Wl,-Map,$(BUILD)/amberlith.map -L$(PS3DEV)/ppu/lib
-LIBS    := -lnet -lnetctl -lsysmodule -lpthread -lrt -llv2 -lm
+# The screens: the RSX and its display (rsx, gcm_sys), the video output and the XMB's calls
+# (sysutil), the pad (io)
+LIBS    := -lrsx -lgcm_sys -lio -lsysutil -lnet -lnetctl -lsysmodule -lpthread -lrt -llv2 -lm
 # The printf family through newlib/printf.c, which gives PSL1GHT's newlib the C99 size formats it
 # lacks
 WRAPS   := -Wl,--wrap=snprintf,--wrap=vsnprintf,--wrap=fprintf,--wrap=vfprintf,--wrap=printf

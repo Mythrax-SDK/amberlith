@@ -4,8 +4,8 @@
 // The PS3's frontend (docs/Frontends.md, docs/PS3.md): the engine as the other frontends run it,
 // from the game folder of its title, AMBR00001, with the PS3's steps: the judge, then the libc
 // family whole, the C library (PSL1GHT's newlib, as the consoles'), its threads and clock, and the
-// network module's sockets on loopback. No screens: a run leaves when its report is closed,
-// whatever the mode file says.
+// network module's sockets on loopback. A detailed run has the screens every frontend shares
+// (source/screens.c) on the TV, through ps3/screen.c; a quick one, a script's, draws nothing.
 
 #include <errno.h>
 #include <stdio.h>
@@ -15,10 +15,14 @@
 #include <sys/stat.h>
 #include <sys/thread.h>
 
+#include "journal.h"
 #include "mode.h"
+#include "picture.h"
 #include "platform.h"
 #include "report.h"
 #include "runner.h"
+#include "screen.h"
+#include "screens.h"
 #include "tests/tests.h"
 
 static void RunSupportSteps(void) {
@@ -114,22 +118,74 @@ int main(void) {
     }
     const RunMode from_file = RunnerModeFromFile(runner->mode_path);
     RunnerPlan(runner, &from_file);
-    // No screen to ask whether to go on with a run left in the middle: it goes on, as a quick run
-    // does on the console.
     RunMode mode = RunnerModeAtStart(runner, &from_file);
+    static char heading[96];
+    snprintf(heading, sizeof(heading), "Amberlith %s (%s)", AMBERLITH_VERSION, AMBERLITH_BUILD);
+    const ScreenBackend *const screen = Ps3Screen();
+    const uint32_t present = g_frontend_ps3.frontend.present;
+    // A person in front of a detailed run chooses whether to go on with the run left in the
+    // middle or start over; a quick run is a script's, and goes on.
+    if (JournalPlanAsks(&runner->plan, mode.detailed)) {
+        ScreensAskToGoOn(screen, runner, &mode, heading);
+        if (runner->plan.start == JOURNAL_FRESH) {
+            mode = from_file;
+        }
+    }
     RunnerOpen(runner, &mode);
     if (runner->plan.start == JOURNAL_FRESH) {
-        RunnerBeginJournal(runner, &from_file, &mode);
+        const RunMode asked = mode;
+        if (mode.detailed) {
+            // Shown whatever the families: the PS3 has none of the screen's rows, and the screen
+            // is where a person sees what is about to run and may make it quick.
+            static UiStartInfo info;
+            ScreensStartInfo(&info, heading, present, false, false);
+            info.no_browser = true;
+            UiStartState chosen;
+            if (ScreensStart(screen, &info, UiStartOpen(&asked, present), &chosen)) {
+                mode = UiStartMode(&chosen, asked, present);
+                ScreensSaveMode(runner->mode_path, &mode);
+            }
+        }
+        RunnerBeginJournal(runner, &asked, &mode);
     }
     const uint32_t families = RunnerFamilies(runner, &mode);
     RunnerApplyMode(runner, &mode);
     NoteStack();
-    if (runner->plan.start == JOURNAL_FRESH && mode.detailed) {
-        ReportNote("detailed: the PS3's frontend has no screens, so the run leaves once its "
-                   "report is closed, as a quick one does");
+    if (mode.detailed && Ps3ScreenWhy()[0] != '\0') {
+        ReportNote("detailed: the PS3's screens did not come up, %s, so the run leaves once its "
+                   "report is closed, as a quick one does",
+                   Ps3ScreenWhy());
     }
+    // The cases and their pictures kept for the results, in a run with a screen.
+    PictureRetain(mode.detailed);
+    ReportRetain(mode.detailed);
     const bool timing = !mode.no_timing;
-    RunnerSteps(runner, families, timing, nullptr);
+    // The running screen, counted over every step the run has, done ones included, so a launch
+    // that goes on says how far the whole run is. A quick run opens no screen and draws nothing.
+    uint32_t steps = 0;
+    for (size_t i = 0; i < sizeof(STEPS) / sizeof(STEPS[0]); ++i) {
+        steps += STEPS[i].family == 0u || (families & STEPS[i].family) != 0u ? 1u : 0u;
+    }
+    if (!mode.no_progress) {
+        ScreensProgressBegin(screen, heading, runner->run_directory, steps, !mode.detailed,
+                             mode.detailed);
+        (void)ReportSetWatcher(ScreensProgressWatch);
+    }
+    RunnerSteps(runner, families, timing, ScreensProgressStep);
+    (void)ReportSetWatcher(nullptr);
+    ScreensProgressEnd();
     RunnerFinish(runner, &mode, timing);
+    // Last, and only now: the report is written, counted and closed, so nothing a person does in
+    // front of the screen can reach it.
+    if (mode.detailed && ScreensResults(screen, ScreensIndexRun(heading))) {
+        // The one line that comes after the summary: a detailed run nobody attended says it left
+        // by itself, as the console's does.
+        ReportAppend(runner->report_path);
+        ReportNote("detailed mode: nothing pressed for %u seconds after the report closed, "
+                   "left by itself",
+                   (unsigned)(UI_UNATTENDED_NANOSECONDS / 1000000000ull));
+        ReportClose();
+    }
+    Ps3ScreenDown();
     return (int)ReportFailed();
 }

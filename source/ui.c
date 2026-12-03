@@ -2298,7 +2298,9 @@ UiStartState UiStartStep(UiStartState state, uint32_t pressed, uint32_t frame_in
     }
     // L or R: the browser's tab after or before this one, the run not begun. Both in one edge
     // is a pad's whole mask, and nobody's choice.
-    const uint32_t tabs = pressed & (UI_START_TAB_PREVIOUS | UI_START_TAB_NEXT);
+    const uint32_t tabs = info != NULL && info->no_browser
+                              ? 0u
+                              : pressed & (UI_START_TAB_PREVIOUS | UI_START_TAB_NEXT);
     if (tabs == UI_START_TAB_NEXT || tabs == UI_START_TAB_PREVIOUS) {
         state.tab_asked = tabs == UI_START_TAB_NEXT ? (uint32_t)UI_TAB_SUITES
                                                     : (uint32_t)UI_TAB_OPTIONS;
@@ -2509,7 +2511,8 @@ static uint32_t DrawStartList(const UiFrame *frame, uint32_t x, uint32_t y, uint
     return y;
 }
 
-uint32_t UiStartKeys(UiKey *keys) {
+uint32_t UiStartKeys(UiKey *keys, bool tabs) {
+    // L/R last, left off with no browser to go to.
     static const UiKey KEYS[] = {
         { "Up/Down", "select", 0 },
         { "A", "choose", UI_START_SELECT },
@@ -2517,7 +2520,7 @@ uint32_t UiStartKeys(UiKey *keys) {
         { "X", "crash list", UI_START_TOGGLE_RETRY },
         { "L/R", "tabs", 0 },
     };
-    const uint32_t count = (uint32_t)(sizeof(KEYS) / sizeof(KEYS[0]));
+    const uint32_t count = (uint32_t)(sizeof(KEYS) / sizeof(KEYS[0])) - (tabs ? 0u : 1u);
     for (uint32_t i = 0; i < count; ++i) {
         keys[i] = KEYS[i];
     }
@@ -2555,7 +2558,9 @@ static void ComposeStartBody(const UiFrame *frame, const UiStartInfo *info, UiSt
     y += TextWrapped(frame, x + CW / 2u, y, SC, CH, TEXT, what, columns, 3u) * CH + 4u;
     TextWrapped(frame, x + CW / 2u, y, SC, CH, DIM,
                 info->padless ? "The judge runs whatever the mode file says"
-                              : "The judge and the cpu suite run whatever is chosen",
+                : (info->families_present & MODE_FAMILY_CPU) != 0u
+                    ? "The judge and the cpu suite run whatever is chosen"
+                    : "The judge runs whatever is chosen",
                 columns, 2u);
     if (info->nvn_named) {
         // Said where the person sees it before the run: the case's skip line says it after.
@@ -2604,8 +2609,10 @@ void UiComposeStart(const UiFrame *frame, const UiStartInfo *info, UiStartState 
         UiText(frame, 0, 0, 1, TEXT, "frame too small");
         return;
     }
-    // A program that reads no pad has no tab to go to: the title stands where the tabs are.
-    Head(frame, info->padless ? UI_TABS : UI_TAB_START, "AMBERLITH  /  START", info->heading);
+    // A program that reads no pad, or has no browser, has no tab to go to: the title stands where
+    // the tabs are.
+    Head(frame, info->padless || info->no_browser ? UI_TABS : UI_TAB_START, "AMBERLITH  /  START",
+         info->heading);
     char tip[160];
     const uint8_t *colour = TEXT;
     if (info->padless) {
@@ -2619,10 +2626,12 @@ void UiComposeStart(const UiFrame *frame, const UiStartInfo *info, UiStartState 
                  (unsigned)seconds_left);
         colour = SKIPPED;
     } else {
-        snprintf(tip, sizeof(tip), "Choose what runs, then begin it, or L/R to the suites");
+        snprintf(tip, sizeof(tip), "%s",
+                 info->no_browser ? "Choose what runs, then begin it"
+                                  : "Choose what runs, then begin it, or L/R to the suites");
     }
     UiKey keys[UI_FOOT_KEYS];
-    const uint32_t count = info->padless ? 0u : UiStartKeys(keys);
+    const uint32_t count = info->padless ? 0u : UiStartKeys(keys, !info->no_browser);
     ComposeStartBody(frame, info, state, tip, colour, keys, count);
 }
 
@@ -2632,7 +2641,7 @@ UiStartState UiStartTap(UiStartState state, const UiTap *tap, uint32_t frame_wid
         frame_height < UI_MIN_HEIGHT) {
         return state;
     }
-    const UiTab tab = TabAt(tap);
+    const UiTab tab = info->no_browser ? UI_TABS : TabAt(tap);
     if (tab != UI_TABS) {
         if (tab != UI_TAB_START) {
             state.tab_asked = (uint32_t)tab;
@@ -2641,7 +2650,7 @@ UiStartState UiStartTap(UiStartState state, const UiTap *tap, uint32_t frame_wid
         return state;
     }
     UiKey keys[UI_FOOT_KEYS];
-    const uint32_t count = UiStartKeys(keys);
+    const uint32_t count = UiStartKeys(keys, !info->no_browser);
     const uint32_t key = UiFootKeyAt(tap, frame_width, frame_height, keys, count);
     if (key != UINT32_MAX) {
         return keys[key].input != 0
