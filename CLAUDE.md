@@ -127,5 +127,4 @@ Android and `tools/vklayer`. Do not move the rest of the repo to C23 until that 
   RSX is the next), and the GBA's adds its video suite alone (gbavideo): a ScarletNX change to the 3DS's or the DS's
   driver gets a case there only when the engine's suites can ask it, one to the GBA's video a gbavideo case. The DS and
   the GBA run the references of their own suites alone ([On the DS](docs/DS.md#what-fits-in-its-memory), [On the
-  GBA](docs/GBA.md#what-fits-in-its-memory)), and so does the PS3 for now, its PPU 40 to 50 times slower than the host
-  build over the Wimsy references ([On the PS3](docs/PS3.md#what-it-runs)).
+  GBA](docs/GBA.md#what-fits-in-its-memory)).

@@ -85,15 +85,18 @@ No screens: a run leaves once its report is closed, whatever the mode file says,
 
 ### What it runs
 
-The judge first, always, with the references of the suites the PS3 runs, for now: the libc family's and the net
-family's, which judge the socket suite's skip (`RunReferenceLibc`, `RunReferenceNet`). The other references judge
-suites the PS3 has not, and its PPU takes half an hour over the Wimsy scene's alone, 40 to 50 times the host build's
-time: `wimsy: level 2 as asked` 85 s against 1.75 s, `the heavy levels' crowd` 470 s against 12 s (xspe: about 200 s
-for the first). They come back once they are made cheaper. Then the libc family whole: libc, the C library alone
-(PSL1GHT's newlib); system, PSL1GHT's
-threads (its pthreads over lv2's) and the clock above; socket, the network module's sockets on loopback, brought up by
-`netInitialize` ([libc](families/Libc.md)). The PS3's own suites come after these as they are written: its RSX through
-PSL1GHT's `rsx` library, as the Vita's gxm suite asks its GPU, is the first.
+The judge first, always, every reference included; then the libc family whole: libc, the C library alone (PSL1GHT's
+newlib); system, PSL1GHT's threads (its pthreads over lv2's) and the clock above; socket, the network module's sockets
+on loopback, brought up by `netInitialize` ([libc](families/Libc.md)). The PS3's own suites come after these as they
+are written: its RSX through PSL1GHT's `rsx` library, as the Vita's gxm suite asks its GPU, is the first.
+
+The PPU is in order: it waits on what a desktop core hides. In PSL1GHT's newlib `floor` is a call of about 100 ns,
+`hypot` 400 ns and `log2` 240 ns, a conversion between an integer and a double goes through memory (12 to 16 ns), and a
+division takes 26 ns. The Wimsy references made 2.4 billion floors and ceilings, and took 40 to 50 times the host
+build's time there; they now round with `source/roundref.h` and work out once what every tile shares, with every image
+and verdict the same bit for bit ([Adding a case](AddingACase.md#the-judge-and-its-reference-check)). A whole run on a
+console (HEN 4.92) takes about 18 minutes, 16 of them the Wimsy references': `the heavy levels' crowd` 358 s, where it
+took 476 s, and `level 2 as asked` 53 s, where it took 88 s.
 
 ## Where it leaves its report
 
