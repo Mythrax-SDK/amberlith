@@ -2563,6 +2563,7 @@ void RunSupport(void) {
     CheckLaunchAndMode();
     CheckLayout();
     RunSupportScreens();
+    RunSupportScreenLoops();
     RunSupportBrowse();
     RunSupportJournal(Scratch());
     RunSupportBaseline(Scratch());

@@ -32,6 +32,9 @@ void RunSupportScreens(void);
 /// The browser's catalogue, picks, walk, HUD and pause menu: part of the support suite.
 void RunSupportBrowse(void);
 
+/// The screens' loops (screens.c) on a display and a pad in memory: part of the support suite.
+void RunSupportScreenLoops(void);
+
 /// Where the host build writes the screens' frames for a person: AMBERLITH_FRAMES, or the
 /// EDENPROBE_FRAMES of builds before 1.0.0, said on stderr with both names; NULL for neither.
 const char *SupportFramesDirectory(void);
