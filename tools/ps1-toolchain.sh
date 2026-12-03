@@ -4,8 +4,8 @@
 #
 # The PS1's toolchain from source (docs/PS1.md): binutils, GCC for C and newlib, for mipsel-none-elf,
 # the R3000A's MIPS I without a floating-point unit, every library with -G0 and a section for each
-# function. GNU's two tarballs are held to their signatures and GNU's keyring, newlib's to the
-# sha512 sourceware publishes, before anything is unpacked.
+# function. GNU's two tarballs are held to their signatures and GNU's keyring, itself held to its
+# sha256, newlib's to the sha512 sourceware publishes, before anything is unpacked.
 #
 #   tools/ps1-toolchain.sh PREFIX        the toolchain in PREFIX, its sources and build under PREFIX.work
 #
@@ -16,7 +16,11 @@ BINUTILS=binutils-2.45
 GCC=gcc-15.2.0
 NEWLIB=newlib-4.6.0.20260123
 NEWLIB_SHA512=ffa16d6465c0b429264c46395fa760fbcf072d3ff86e87330ba1f483efcfe66393ef83b03932759444a0ebeaef94d3ca58a59e91ab7b97b2a6ac6be2e7589657
-GNU=https://ftp.gnu.org/gnu
+# GNU's main site, its redirector to a near mirror and kernel.org's mirror, tried in that order: the
+# keyring is held to its sha256 and each tarball to its signature, so the place a file comes from
+# changes nothing
+GNU_SITES="https://ftp.gnu.org/gnu https://ftpmirror.gnu.org https://mirrors.kernel.org/gnu"
+GNU_KEYRING_SHA256=4ca09b53f83528ed6b73d2e212f03f659fedc7e16da6369f0ae7b6da5c0acf82
 TARGET=mipsel-none-elf
 FLAGS="-O2 -g -G0 -march=r3000 -msoft-float -ffunction-sections -fdata-sections"
 
@@ -38,11 +42,24 @@ step() {
     }
 }
 
-fetch() { [ -s "$2" ] || curl -sSfL --retry 3 -o "$2" "$1"; }
-fetch "$GNU/gnu-keyring.gpg" gnu-keyring.gpg
+fetch() { [ -s "$2" ] || curl -sSfL --retry 3 --connect-timeout 30 -o "$2" "$1"; }
+# A GNU file from the first site that gives it; each failed site is said
+fetch_gnu() {
+    local site
+    [ -s "$2" ] && return 0
+    for site in $GNU_SITES; do
+        curl -sSfL --retry 2 --connect-timeout 30 -o "$2" "$site/$1" && return 0
+        echo "ps1-toolchain: $site/$1 could not be fetched (curl exit $?)" >&2
+        rm -f "$2"
+    done
+    echo "ps1-toolchain: no site gave $1: $GNU_SITES" >&2
+    return 1
+}
+fetch_gnu gnu-keyring.gpg gnu-keyring.gpg
+echo "$GNU_KEYRING_SHA256  gnu-keyring.gpg" | sha256sum -c -
 for file in "binutils/$BINUTILS.tar.xz" "gcc/$GCC/$GCC.tar.xz"; do
-    fetch "$GNU/$file" "$(basename "$file")"
-    fetch "$GNU/$file.sig" "$(basename "$file").sig"
+    fetch_gnu "$file" "$(basename "$file")"
+    fetch_gnu "$file.sig" "$(basename "$file").sig"
     gpgv --keyring ./gnu-keyring.gpg "$(basename "$file").sig" "$(basename "$file")"
 done
 fetch "https://sourceware.org/pub/newlib/$NEWLIB.tar.gz" "$NEWLIB.tar.gz"
