@@ -1476,7 +1476,7 @@ static void CheckPadless(Fixture *f) {
     const RunMode plain_mode = ModeFromText("");
     const UiStartState state = UiStartOpen(&plain_mode, MODE_FAMILY_NVN);
     UiKey keys[UI_FOOT_KEYS];
-    const uint32_t start_keys = UiStartKeys(keys);
+    const uint32_t start_keys = UiStartKeys(keys, true);
     // The tabs' row, left of the program's name and above the line under the head.
     const uint32_t tabs_left = FRAME_WIDTH / 2u;
     const uint32_t tabs_bottom = UI_TABS_TOP + UI_BUTTON_HEIGHT;
@@ -2836,7 +2836,7 @@ static void CheckTouch(Fixture *f) {
     info.families_present = MODE_FAMILIES_PRESENT;
     const uint32_t row_y = UiStartRowTop(UI_START_ROW_GRAPHICS) + UI_ROW_HEIGHT / 2u;
     UiKey start_keys[UI_FOOT_KEYS];
-    const uint32_t start_count = UiStartKeys(start_keys);
+    const uint32_t start_count = UiStartKeys(start_keys, true);
     const UiStartState plain = StartFrom(NULL);
     UiTap graphics = TapAt(300u, row_y);
     const UiStartState moved_to = UiStartTap(plain, &graphics, FRAME_WIDTH, FRAME_HEIGHT, &info);

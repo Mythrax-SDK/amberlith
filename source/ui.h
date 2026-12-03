@@ -422,6 +422,9 @@ typedef struct {
     /// The program reads no pad (the mod, in a game's process): the rows show what the mode
     /// file chose, with no tabs and no keys, and the run begins when the countdown ends.
     bool padless;
+    /// The program has no browser (the PS3): no tabs at the head, no L/R key, and L or R
+    /// chooses nothing.
+    bool no_browser;
     /// The crash list's cases.
     uint32_t listed_count;
     const char *listed_suite[UI_START_LIST_MAX];
@@ -910,8 +913,8 @@ uint32_t UiFootKeyAt(const UiTap *tap, uint32_t frame_width, uint32_t frame_heig
 /// The results screens' keys where @p state is, the ones UiCompose draws and UiTapStep presses.
 uint32_t UiResultsKeys(const UiRun *run, UiState state, UiKey *keys);
 
-/// The start screen's keys.
-uint32_t UiStartKeys(UiKey *keys);
+/// The start screen's keys; @p tabs: L/R to the browser's tabs among them.
+uint32_t UiStartKeys(UiKey *keys, bool tabs);
 
 /// The colour the page has at @p x, @p y in the menu's look: its grid, its diagonals, its corners
 /// and its grain, which a check of what was drawn compares against.

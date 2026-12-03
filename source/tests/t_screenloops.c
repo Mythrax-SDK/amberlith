@@ -217,6 +217,39 @@ static void CheckStartLoop(void) {
                (unsigned long long)pressed_at, (unsigned)g_fake.pad_begins);
 }
 
+static void CheckNoBrowser(void) {
+    // A program with no browser (the PS3): R chooses nothing and the start screen stays, kept by
+    // the press as any press keeps it, until plus begins the run; its head has no tabs and its
+    // foot no L/R key.
+    const ScreenBackend with_pad = Backend(false);
+    UiStartInfo info = StartInfo(false);
+    info.no_browser = true;
+    static const PadStep R_PRESSED[] = { { 0u, 0u },
+                                         { SECOND / 2u, SCREEN_PAD_R },
+                                         { SECOND, 0u },
+                                         { 12u * SECOND, SCREEN_PAD_PLUS } };
+    Reset(R_PRESSED, 4u);
+    UiStartState chosen;
+    (void)ScreensStart(&with_pad, &info, StartOpening(), &chosen);
+    const bool stayed = chosen.tab_asked == 0u && chosen.begun && g_fake.clock >= 12u * SECOND &&
+                        g_fake.clock < 12u * SECOND + 2u * SCREEN_FRAME_NANOSECONDS;
+    const uint64_t without_tabs = g_fake.hash[0];
+    const UiStartInfo tabbed = StartInfo(false);
+    UiFrame direct = Direct();
+    UiComposeStart(&direct, &tabbed, StartOpening(), 10u);
+    const bool drawn_apart = without_tabs != Hash(g_fake.direct, FRAME_BYTES);
+    UiKey keys[UI_FOOT_KEYS];
+    const uint32_t with = UiStartKeys(keys, true);
+    const uint32_t without = UiStartKeys(keys, false);
+    CHECK_TRUE(SUITE, "with no browser the start screen offers no tabs and L or R chooses nothing",
+               CHECK_NONE, stayed && drawn_apart && with == without + 1u,
+               "R asked tab %u, plus at 12 s begun %d at %llu ns; drawn apart from the tabbed "
+               "screen %d; "
+               "keys %u with tabs, %u without",
+               (unsigned)chosen.tab_asked, (int)chosen.begun, (unsigned long long)g_fake.clock,
+               (int)drawn_apart, (unsigned)with, (unsigned)without);
+}
+
 static void CheckResumeLoop(void) {
     UiResumeInfo info;
     memset(&info, 0, sizeof(info));
@@ -454,6 +487,7 @@ void RunSupportScreenLoops(void) {
         return;
     }
     CheckStartLoop();
+    CheckNoBrowser();
     CheckResumeLoop();
     CheckProgressLoop();
     CheckResultsLoop();

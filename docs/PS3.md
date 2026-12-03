@@ -6,6 +6,7 @@
   * [Build it](#build-it)
   * [What the frontend gives itself](#what-the-frontend-gives-itself)
   * [Run it](#run-it)
+  * [Its screens](#its-screens)
   * [What it runs](#what-it-runs)
 * [Where it leaves its report](#where-it-leaves-its-report)
 
@@ -75,13 +76,39 @@ Four things PSL1GHT and lv2 give a program differently from the other machines, 
 - On a console with custom firmware: install `amberlith.pkg` from the package manager and open Amberlith from the
   home menu, or send `amberlith.self` with ps3load.
 - In xspe (scarletnx/xspe): `kit --no-gpu --deterministic --fs-root DIR --tty tty.log amberlith.self`, the mode file at
-  `DIR/dev_hdd0/game/AMBR00001/USRDIR/mode`. The program draws nothing, so `--no-gpu` runs it whole. PSL1GHT makes
+  `DIR/dev_hdd0/game/AMBR00001/USRDIR/mode`. A quick run draws nothing, so `--no-gpu` runs it whole; a detailed one
+  shows its screens with the GPU on (`--headless --dump-frames DIR` writes each flip). PSL1GHT makes
   its heap of lv2's `sys_mmapper` calls, which an emulator has to give before the program can open a file: without
   them every line still goes to the TTY.
 - In another emulator that installs a package or boots a SELF: as on the console. The report lands in the emulator's
   own `dev_hdd0`.
 
-No screens: a run leaves once its report is closed, whatever the mode file says, as the Vita's does.
+### Its screens
+
+A detailed run, which is what a launch with no mode file is, shows the screens every frontend shares
+([Frontends](Frontends.md#what-a-frontend-gives-it)) on the TV: the start screen, which begins the run by itself after
+10 seconds or with Start; the running screen, with the step, the case, the counts and the time; and the results once
+the report is closed, which leave by themselves 10 seconds after the last press. A run left in the middle asks first
+whether to go on. A quick run is a script's, and draws nothing.
+
+`ps3/screen.c` is the PS3's half: the RSX scanning out a frame the PPU composes, 1280 by 720, centred on the mode the
+video output is in (a smaller mode gets no screens, and the report says why), and the first pad, its buttons in the
+console's names:
+
+| PS3 | Screens | Does |
+|---|---|---|
+| Cross | A | choose, open |
+| Circle | B | back; on the running screen, cancel the run |
+| Square | X | the crash list on the start screen, a case's pictures in the results |
+| Triangle | Y | |
+| Start | Plus | begin the run |
+| Select | Minus | leave the results |
+| L2, R2 | ZL, ZR | the failure before, the next |
+
+The start screen has no tabs: the PS3 has no browser. The running screen is drawn between cases, by the run's thread,
+never inside a timed interval; a thread beside it, on the PPU's other hardware thread, keeps it moving inside a long
+case, as on the console. The XMB's quit is lv2's: it ends the program, and the next launch goes on with the run
+from its journal, as after any end.
 
 ### What it runs
 
