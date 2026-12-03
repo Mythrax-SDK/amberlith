@@ -35,7 +35,7 @@ judge no machine, so the last line leaves them out.
 | System and services | [libc](Libc.md) | 3 | 15 | 15 | 0 | 0 | 0 | 0 | 15 | 0 | 0 |
 | Input | [Pad](Pad.md) | 2 | 35 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 35 |
 | Speed | [Pace](Pace.md) | 7 | 52 | 0 | 0 | 0 | 0 | 0 | 0 | 52 | 0 |
-| The judge and the tools | [The judge](Judge.md) | 3 | 848 | - | - | - | - | - | - | - | - |
+| The judge and the tools | [The judge](Judge.md) | 3 | 849 | - | - | - | - | - | - | - | - |
 | **On a machine** | | **119** | **1728** | **1344** | **0** | **18** | **210** | **117** | **999** | **310** | **74** |
 <!-- /counts -->
 

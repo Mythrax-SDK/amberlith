@@ -854,6 +854,7 @@ reference	pace-code: the vector of singles kernel leaves the answers worked out 
 reference	game: the work note says each frame's draws, dispatches and submissions, the time a draw, and the thread's counted time	judge	none	-	nro,host
 reference	wimsy: the game level's crowd, its world, its drawings' textures, and the machine that draws it as asked	judge	none	-	nro,host
 reference	wimsy: the game level's shape: its keys' words, the line, the names' tag, a model's draws, a small crowd	judge	none	-	nro,host
+reference	the references' own floor and ceil are C's, each zero's sign and NaN too	judge	none	-	host
 cpu	clz counts each of sixteen 8-bit lanes	cpu	exact	spec	nro
 cpu	clz counts each of eight 16-bit lanes	cpu	exact	spec	nro
 cpu	clz counts each of four 32-bit lanes	cpu	exact	spec	nro

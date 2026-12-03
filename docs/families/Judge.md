@@ -8,8 +8,8 @@ family reports can be believed without them.
 |---|--:|--:|--:|--:|
 | selfcheck | 16 | 16 | 16 | 16 |
 | support | 255 | 244 | 237 | 254 |
-| reference | 577 | 573 | 547 | 577 |
-| **All** | **848** | **833** | **800** | **847** |
+| reference | 578 | 573 | 547 | 578 |
+| **All** | **849** | **833** | **800** | **848** |
 <!-- /counts -->
 
 - **selfcheck**, no hardware involved. That two neighbouring floats measure one unit
@@ -75,6 +75,9 @@ family reports can be believed without them.
   - twelve on intmath: 64 answers at two pixels worked out with exact rationals away from this
     program's code, each rule against a second algorithm over the whole sweep, and the wide
     multiplies against 64-bit products, with a multiply missing a high half caught by them alone;
+  - one on the references' own floor and ceil (`source/roundref.h`, which their inner loops round with in place of
+    the C library's): twenty one values written down from C's rules, each zero's sign, the halves either way, values
+    past 2^51 in size and the infinities, and NaN kept;
   - six on fmath: 58 answers worked out with exact rationals and sixty digit decimals, the float
     judge's decisions one at a time, the answer the console never gives refused at every pixel where
     it differs, where the edge operands sit, a budget written down for every mode, and that the
