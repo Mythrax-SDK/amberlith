@@ -29,27 +29,25 @@ const float RASTER_LOWER_LEFT_HALF[6] = { -0.5f, 0.5f, 0.5f, -0.5f, -0.5f, -0.5f
 const RasterViewport RASTER_FULL_VIEWPORT = { 0.0f, 0.0f, 64.0f, 64.0f };
 const RasterViewport RASTER_HALF_VIEWPORT = { 16.0f, 16.0f, 32.0f, 32.0f };
 
-static double EdgeFunction(RasterPoint a, RasterPoint b, double x, double y) {
-    return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
+static double EdgeFunction(const RasterPoint *a, const RasterPoint *b, double x, double y) {
+    return (b->x - a->x) * (y - a->y) - (b->y - a->y) * (x - a->x);
 }
 
 /// Whether the edge from @p a to @p b takes the centres that land exactly on it.
-static bool EdgeTakesItsOwnLine(RasterPoint a, RasterPoint b) {
-    const double dx = b.x - a.x;
-    const double dy = b.y - a.y;
+static bool EdgeTakesItsOwnLine(const RasterPoint *a, const RasterPoint *b) {
+    const double dx = b->x - a->x;
+    const double dy = b->y - a->y;
     return dy < 0.0 || (dy == 0.0 && dx > 0.0);
 }
 
-RasterPoint RasterProject(const RasterViewport *viewport, float clip_x, float clip_y) {
+void RasterProject(RasterPoint *point, const RasterViewport *viewport, float clip_x, float clip_y) {
     // The transform deko3d programs: a scale of half the viewport and an offset of its centre,
     // with the vertical scale negated unless the device was made with the lower left origin
     // flag, which this suite does not ask for. So clip space plus one in y is the top row.
     const double half_width = (double)viewport->width * 0.5;
     const double half_height = (double)viewport->height * 0.5;
-    RasterPoint point;
-    point.x = (double)viewport->x + half_width + (double)clip_x * half_width;
-    point.y = (double)viewport->y + half_height - (double)clip_y * half_height;
-    return point;
+    point->x = (double)viewport->x + half_width + (double)clip_x * half_width;
+    point->y = (double)viewport->y + half_height - (double)clip_y * half_height;
 }
 
 void RasterTriangleFromPoints(RasterTriangle *out, const RasterPoint points[3]) {
@@ -58,7 +56,7 @@ void RasterTriangleFromPoints(RasterTriangle *out, const RasterPoint points[3]) 
     out->v[2] = points[2];
     out->flipped = false;
 
-    double area = EdgeFunction(out->v[0], out->v[1], out->v[2].x, out->v[2].y);
+    double area = EdgeFunction(&out->v[0], &out->v[1], out->v[2].x, out->v[2].y);
     if (area < 0.0) {
         // Swapping two vertices puts the interior on the positive side of every edge without
         // moving the triangle, so a case cannot fail over the order its corners arrived in.
@@ -73,11 +71,10 @@ void RasterTriangleFromPoints(RasterTriangle *out, const RasterPoint points[3]) 
 
 void RasterTriangleFromClip(RasterTriangle *out, const RasterViewport *viewport,
                             const float clip[6]) {
-    const RasterPoint points[3] = {
-        RasterProject(viewport, clip[0], clip[1]),
-        RasterProject(viewport, clip[2], clip[3]),
-        RasterProject(viewport, clip[4], clip[5]),
-    };
+    RasterPoint points[3];
+    for (int corner = 0; corner < 3; ++corner) {
+        RasterProject(&points[corner], viewport, clip[corner * 2], clip[corner * 2 + 1]);
+    }
     RasterTriangleFromPoints(out, points);
 }
 
@@ -88,8 +85,8 @@ bool RasterCovers(const RasterTriangle *triangle, double x, double y) {
         return false;
     }
     for (int i = 0; i < 3; ++i) {
-        const RasterPoint a = triangle->v[i];
-        const RasterPoint b = triangle->v[(i + 1) % 3];
+        const RasterPoint *const a = &triangle->v[i];
+        const RasterPoint *const b = &triangle->v[(i + 1) % 3];
         const double e = EdgeFunction(a, b, x, y);
         if (e > 0.0) {
             continue;
@@ -107,9 +104,9 @@ bool RasterCovers(const RasterTriangle *triangle, double x, double y) {
 double RasterEdgeDistance(const RasterTriangle *triangle, double x, double y) {
     double nearest = -1.0;
     for (int i = 0; i < 3; ++i) {
-        const RasterPoint a = triangle->v[i];
-        const RasterPoint b = triangle->v[(i + 1) % 3];
-        const double length = sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y));
+        const RasterPoint *const a = &triangle->v[i];
+        const RasterPoint *const b = &triangle->v[(i + 1) % 3];
+        const double length = sqrt((b->x - a->x) * (b->x - a->x) + (b->y - a->y) * (b->y - a->y));
         if (length == 0.0) {
             continue;
         }

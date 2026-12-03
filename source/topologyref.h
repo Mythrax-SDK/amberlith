@@ -49,7 +49,7 @@ typedef struct {
 } TopologyRun;
 
 /// A position on the target, in pixels: x to the right, y downwards, the first pixel's centre at
-/// (0.5, 0.5), as raster.h has it.
+/// (0.5, 0.5), as raster.h has it. Taken by pointer, as RasterPoint is.
 typedef struct {
     double x;
     double y;
@@ -113,7 +113,7 @@ TopologyLinePixel TopologyLineJudge(const TopologyPoint *points, const TopologyS
 /// @p a to @p b and are judged clear when the @p count segments are drawn: the pixels a stray
 /// diagonal would show up on.
 uint32_t TopologyStrayPixels(const TopologyPoint *points, const TopologySegment *segments,
-                             uint32_t count, TopologyPoint a, TopologyPoint b);
+                             uint32_t count, const TopologyPoint *a, const TopologyPoint *b);
 
 // The suite's geometry, in target pixels, here so the reference suite checks the very positions
 // the draws carry.

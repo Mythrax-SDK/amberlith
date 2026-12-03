@@ -189,20 +189,16 @@ uint32_t TopologyIndexedTriangles(TopologyKind kind, const uint32_t *indices, ui
     return made;
 }
 
-static RasterPoint Point(TopologyPoint p) {
-    RasterPoint r;
-    r.x = p.x;
-    r.y = p.y;
-    return r;
-}
 
 int32_t TopologyCoveringTriangle(const TopologyPoint *points, const TopologyTriangle *triangles,
                                  uint32_t count, uint32_t x, uint32_t y) {
     int32_t found = -1;
     for (uint32_t i = 0; i < count; ++i) {
-        const RasterPoint corners[3] = { Point(points[triangles[i].v[0]]),
-                                         Point(points[triangles[i].v[1]]),
-                                         Point(points[triangles[i].v[2]]) };
+        RasterPoint corners[3];
+        for (uint32_t corner = 0; corner < 3u; ++corner) {
+            corners[corner].x = points[triangles[i].v[corner]].x;
+            corners[corner].y = points[triangles[i].v[corner]].y;
+        }
         RasterTriangle triangle;
         RasterTriangleFromPoints(&triangle, corners);
         if (RasterCovers(&triangle, (double)x + 0.5, (double)y + 0.5)) {
@@ -214,44 +210,45 @@ int32_t TopologyCoveringTriangle(const TopologyPoint *points, const TopologyTria
 
 /// The distance from (@p x, @p y) to the segment from @p a to @p b, and in @p along how far its
 /// foot is from the nearer end, negative when it falls outside the segment.
-static double SegmentDistance(TopologyPoint a, TopologyPoint b, double x, double y, double *along) {
-    const double dx = b.x - a.x;
-    const double dy = b.y - a.y;
+static double SegmentDistance(const TopologyPoint *a, const TopologyPoint *b, double x, double y,
+                              double *along) {
+    const double dx = b->x - a->x;
+    const double dy = b->y - a->y;
     const double length = sqrt(dx * dx + dy * dy);
     if (length == 0.0) {
         *along = -1.0;
-        return sqrt((x - a.x) * (x - a.x) + (y - a.y) * (y - a.y));
+        return sqrt((x - a->x) * (x - a->x) + (y - a->y) * (y - a->y));
     }
-    const double t = ((x - a.x) * dx + (y - a.y) * dy) / length;
+    const double t = ((x - a->x) * dx + (y - a->y) * dy) / length;
     if (t < 0.0) {
         *along = t;
-        return sqrt((x - a.x) * (x - a.x) + (y - a.y) * (y - a.y));
+        return sqrt((x - a->x) * (x - a->x) + (y - a->y) * (y - a->y));
     }
     if (t > length) {
         *along = length - t;
-        return sqrt((x - b.x) * (x - b.x) + (y - b.y) * (y - b.y));
+        return sqrt((x - b->x) * (x - b->x) + (y - b->y) * (y - b->y));
     }
     *along = t < length - t ? t : length - t;
-    return fabs((x - a.x) * dy - (y - a.y) * dx) / length;
+    return fabs((x - a->x) * dy - (y - a->y) * dx) / length;
 }
 
-static bool SamePoint(TopologyPoint a, TopologyPoint b) {
-    return a.x == b.x && a.y == b.y;
+static bool SamePoint(const TopologyPoint *a, const TopologyPoint *b) {
+    return a->x == b->x && a->y == b->y;
 }
 
 /// Whether triangle @p t's edge from corner @p e to the next is also an edge of another triangle
 /// whose provoking vertex has the same colour, so the picture does not change across it.
 static bool EdgeHidden(const TopologyPoint *points, const uint32_t *colours,
                        const TopologyTriangle *triangles, uint32_t count, uint32_t t, uint32_t e) {
-    const TopologyPoint a = points[triangles[t].v[e]];
-    const TopologyPoint b = points[triangles[t].v[(e + 1u) % 3u]];
+    const TopologyPoint *const a = &points[triangles[t].v[e]];
+    const TopologyPoint *const b = &points[triangles[t].v[(e + 1u) % 3u]];
     for (uint32_t u = 0; u < count; ++u) {
         if (u == t || colours[triangles[u].provoking] != colours[triangles[t].provoking]) {
             continue;
         }
         for (uint32_t f = 0; f < 3u; ++f) {
-            const TopologyPoint c = points[triangles[u].v[f]];
-            const TopologyPoint d = points[triangles[u].v[(f + 1u) % 3u]];
+            const TopologyPoint *const c = &points[triangles[u].v[f]];
+            const TopologyPoint *const d = &points[triangles[u].v[(f + 1u) % 3u]];
             if ((SamePoint(a, c) && SamePoint(b, d)) || (SamePoint(a, d) && SamePoint(b, c))) {
                 return true;
             }
@@ -268,8 +265,8 @@ double TopologyColourMargin(const TopologyPoint *points, const uint32_t *colours
             if (EdgeHidden(points, colours, triangles, count, t, e)) {
                 continue;
             }
-            const TopologyPoint a = points[triangles[t].v[e]];
-            const TopologyPoint b = points[triangles[t].v[(e + 1u) % 3u]];
+            const TopologyPoint *const a = &points[triangles[t].v[e]];
+            const TopologyPoint *const b = &points[triangles[t].v[(e + 1u) % 3u]];
             for (uint32_t y = 0; y < TARGET; ++y) {
                 for (uint32_t x = 0; x < TARGET; ++x) {
                     double along;
@@ -296,7 +293,7 @@ TopologyLinePixel TopologyLineJudge(const TopologyPoint *points, const TopologyS
     double nearest = 1.0e9;
     for (uint32_t i = 0; i < count; ++i) {
         double along;
-        const double d = SegmentDistance(points[segments[i].v[0]], points[segments[i].v[1]],
+        const double d = SegmentDistance(&points[segments[i].v[0]], &points[segments[i].v[1]],
                                          x + 0.5, y + 0.5, &along);
         if (d <= LINE_ON && along >= 1.0) {
             return TOPOLOGY_LINE_ON;
@@ -307,7 +304,7 @@ TopologyLinePixel TopologyLineJudge(const TopologyPoint *points, const TopologyS
 }
 
 uint32_t TopologyStrayPixels(const TopologyPoint *points, const TopologySegment *segments,
-                             uint32_t count, TopologyPoint a, TopologyPoint b) {
+                             uint32_t count, const TopologyPoint *a, const TopologyPoint *b) {
     uint32_t stray = 0;
     for (uint32_t y = 0; y < TARGET; ++y) {
         for (uint32_t x = 0; x < TARGET; ++x) {
