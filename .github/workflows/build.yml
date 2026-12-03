@@ -467,6 +467,58 @@ jobs:
           archive: false
           if-no-files-found: error
 
+  # The PS2's ELF (docs/PS2.md) with ps2dev's release v2.0.0, held to its hash: GCC 15.2.0 for the EE, newlib
+  # 4.6.0 and ps2sdk. A newer one is a change of its own, as the NRO's image is
+  ps2:
+    name: ELF (ps2sdk)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    env:
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      PS2DEV_URL: https://github.com/ps2dev/ps2dev/releases/download/v2.0.0/ps2dev-ubuntu-latest.tar.gz
+      PS2DEV_SHA256: c8e5dedccf62084d476894e88cd0451b57f1ed288e741eb3c1263010aaffc028
+    steps:
+      # The commit itself and its whole history, for the version tags the build describes itself from, as the NRO's
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0
+      - name: Name the builds
+        id: name
+        run: |
+          version=$(cat VERSION)
+          [[ $version =~ ^[0-9][0-9A-Za-z.+-]*$ ]] || { echo "::error::VERSION holds \"$version\", not a version"; exit 1; }
+          echo "stem=$version-${SHA::7}" >> "$GITHUB_OUTPUT"
+      - name: Install ps2dev
+        run: |
+          set -euo pipefail
+          curl -sSfL -o "$RUNNER_TEMP/ps2dev.tar.gz" "$PS2DEV_URL"
+          echo "$PS2DEV_SHA256  $RUNNER_TEMP/ps2dev.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/ps2dev.tar.gz" -C "$RUNNER_TEMP"
+          echo "PS2DEV=$RUNNER_TEMP/ps2dev" >> "$GITHUB_ENV"
+          echo "PS2SDK=$RUNNER_TEMP/ps2dev/ps2sdk" >> "$GITHUB_ENV"
+      - name: Build the ELF
+        run: make -f ps2.mk -j"$(nproc)"
+      # The program names this commit, clean, as the NRO's version.h does: what a report from it opens with. An ELF
+      # for MIPS (e_machine 8) is what a PS2 launcher starts
+      - name: Check the ELF names its commit
+        run: |
+          set -euo pipefail
+          hash=$(git describe --always --dirty --abbrev=7 --exclude='*')
+          case $hash in ''|*-dirty) echo "::error::the build names its commit \"$hash\""; exit 1 ;; esac
+          head4=$(head -c 4 build-ps2/AMBERLITH.ELF | od -An -tx1 | tr -d ' \n')
+          [ "$head4" = 7f454c46 ] || { echo "::error::AMBERLITH.ELF is no ELF: it starts $head4"; exit 1; }
+          machine=$(od -An -tu2 -j18 -N2 build-ps2/AMBERLITH.ELF | tr -d ' ')
+          [ "$machine" = 8 ] || { echo "::error::AMBERLITH.ELF is for machine $machine, not MIPS (8)"; exit 1; }
+          grep -aq "$hash" build-ps2/amberlith.elf || { echo "::error::amberlith.elf does not name $hash"; exit 1; }
+          cp build-ps2/AMBERLITH.ELF "amberlith-${{ steps.name.outputs.stem }}-ps2.elf"
+      # Not zipped: the artifact is the ELF itself, named after it
+      - uses: actions/upload-artifact@v7
+        with:
+          path: amberlith-${{ steps.name.outputs.stem }}-ps2.elf
+          archive: false
+          if-no-files-found: error
+
   # The judge, the screens and the tools' tests on the machine itself (docs/Build.md), and the tests of
   # .github/scripts: a nightly is published only when they pass
   host:
@@ -487,7 +539,7 @@ jobs:
     if: >-
       !cancelled() && github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository
-    needs: [nro, apk, vpk, three-ds, nds, gba, ps3]
+    needs: [nro, apk, vpk, three-ds, nds, gba, ps3, ps2]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
