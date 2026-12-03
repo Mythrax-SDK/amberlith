@@ -195,11 +195,16 @@ static void FrameEnd(void) {
     uint32_t *const buffer = g_ps3_screen.buffers[g_ps3_screen.next];
     const uint32_t left = (g_ps3_screen.width - FRAME_WIDTH) / 2u;
     const uint32_t top = (g_ps3_screen.height - FRAME_HEIGHT) / 2u;
+    // The PPU reads the four bytes R, G, B, A as the word 0xRRGGBBAA, which shifted down a byte
+    // is the output's 0x00RRGGBB: a load, a shift and a store a pixel.
+    static_assert(__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__, "the PPU is big-endian");
     for (uint32_t y = 0; y < FRAME_HEIGHT; ++y) {
         const uint8_t *from = g_ps3_screen.composed + (size_t)y * FRAME_WIDTH * 4u;
         uint32_t *const row = buffer + (size_t)(top + y) * g_ps3_screen.width + left;
         for (uint32_t x = 0; x < FRAME_WIDTH; ++x, from += 4) {
-            row[x] = (uint32_t)from[0] << 16 | (uint32_t)from[1] << 8 | (uint32_t)from[2];
+            uint32_t rgba = 0;
+            memcpy(&rgba, from, sizeof(rgba));
+            row[x] = rgba >> 8;
         }
     }
     gcmSetFlip(g_ps3_screen.context, (u8)g_ps3_screen.next);
