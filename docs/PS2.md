@@ -55,9 +55,12 @@ The main thread's stack is the 128 KiB ps2sdk's link script gives it, and the ju
 ### Its floats
 
 The EE's floating-point unit is single precision and not IEEE 754's: no denormals, no infinities or NaNs, and its
-results rounded toward zero. GCC uses it for `float` and does `double` in software. A case whose expected value comes
-from IEEE arithmetic can fail on the console for that alone; what the console gives is the reference an emulator is
-held to.
+results rounded toward zero (the EE Core manual's FPU chapter). GCC uses it for `float` and does `double` in software,
+and its `float` follows the unit: `INFINITY` is the largest value, `0x7FFFFFFF`, and the compiler says it has no NaN
+(`__FLT_HAS_QUIET_NAN__` is 0). So the judge's three selfcheck cases about a NaN are skipped there, `unavailable`, with
+what `0 / 0` gave; its unit in the last place is made from a value's exponent bits, never from `INFINITY`. A case
+whose expected value comes from IEEE arithmetic can fail on the console for that alone; what the console gives is the
+reference an emulator is held to.
 
 ## Where it leaves its report
 
