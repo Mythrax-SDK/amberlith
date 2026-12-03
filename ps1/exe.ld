@@ -4,7 +4,9 @@
 /* The PS1's program in its 2 MiB of RAM (docs/PS1.md): from 0x80010000, past the BIOS's memory,
    the code, its constants, its data and its zeroed data, which ps1/start.S clears; the heap from
    the end of that up to the stack's 64 KiB at the top of the RAM. tools/ps1-exe.py makes the
-   PS-X EXE of what loads. Every object comes with -G0, so nothing lives in a small-data block. */
+   PS-X EXE of what loads. The program's objects come with -G0; newlib puts its _impure_ptr in .sdata
+   on MIPS all the same, reached from $gp, which ps1/start.S sets to _gp: .sdata and .sbss sit
+   together, within the 64 KiB a 16-bit offset from it reaches. */
 
 OUTPUT_ARCH(mips)
 ENTRY(_start)
@@ -25,12 +27,17 @@ SECTIONS {
         *(.rodata .rodata.* .rodata1)
     } > RAM
     .data : {
-        *(.data .data.* .sdata .sdata.*)
+        *(.data .data.*)
+    } > RAM
+    .sdata : {
+        _gp = . + 0x7FF0;
+        *(.sdata .sdata.*)
         . = ALIGN(4);
     } > RAM
     .bss (NOLOAD) : {
         __bss_start = .;
-        *(.sbss .sbss.* .bss .bss.* COMMON)
+        *(.sbss .sbss.* .scommon)
+        *(.bss .bss.* COMMON)
         . = ALIGN(4);
         __bss_end = .;
     } > RAM

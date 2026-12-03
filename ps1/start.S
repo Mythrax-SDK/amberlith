@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # The PS1's start (docs/PS1.md): what the BIOS jumps to once it has loaded the PS-X EXE. The EXE
-# holds no zeroed data, so this clears it, sets the stack ps1/exe.ld puts at the top of the RAM,
-# and calls main, whose value goes to _exit. Then the BIOS's A0h calls the frontend makes, each a
+# holds no zeroed data, so this clears it, sets the stack ps1/exe.ld puts at the top of the RAM and
+# $gp, which newlib's small data is reached from, and calls main, whose value goes to _exit. Then the BIOS's A0h calls the frontend makes, each a
 # jump to 0xA0 with its number in $t1, returning to the caller's $ra.
 
     .set noreorder
@@ -20,6 +20,7 @@ _start:
     b       1b
     addiu   $t0, $t0, 4
 2:
+    la      $gp, _gp
     la      $sp, __stack_top
     jal     main
     nop
