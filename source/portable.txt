@@ -17,6 +17,7 @@ source/check.c
 source/mode.c
 source/picture.c
 source/ui.c
+source/screens.c
 source/wimsypicture.c
 source/browse.c
 source/raster.c
@@ -81,6 +82,7 @@ source/gbavideoref.c
 source/tests/t_selfcheck.c
 source/tests/t_support.c
 source/tests/t_screens.c
+source/tests/t_screenloops.c
 source/tests/t_browse.c
 source/tests/t_perf.c
 source/tests/t_settle.c
