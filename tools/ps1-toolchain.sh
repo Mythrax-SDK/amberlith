@@ -1,0 +1,85 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: Copyright 2026 Amberlith contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The PS1's toolchain from source (docs/PS1.md): binutils, GCC for C and newlib, for mipsel-none-elf,
+# the R3000A's MIPS I without a floating-point unit, every library with -G0 and a section for each
+# function. GNU's two tarballs are held to their signatures and GNU's keyring, newlib's to the
+# sha512 sourceware publishes, before anything is unpacked.
+#
+#   tools/ps1-toolchain.sh PREFIX        the toolchain in PREFIX, its sources and build under PREFIX.work
+#
+# It needs a C and C++ compiler, make, curl, gpgv, and GMP, MPFR and MPC's headers for GCC.
+set -euo pipefail
+
+BINUTILS=binutils-2.45
+GCC=gcc-15.2.0
+NEWLIB=newlib-4.6.0.20260123
+NEWLIB_SHA512=ffa16d6465c0b429264c46395fa760fbcf072d3ff86e87330ba1f483efcfe66393ef83b03932759444a0ebeaef94d3ca58a59e91ab7b97b2a6ac6be2e7589657
+GNU=https://ftp.gnu.org/gnu
+TARGET=mipsel-none-elf
+FLAGS="-O2 -g -G0 -march=r3000 -msoft-float -ffunction-sections -fdata-sections"
+
+[ $# -eq 1 ] || { echo "usage: tools/ps1-toolchain.sh PREFIX" >&2; exit 2; }
+PREFIX=$(realpath -m "$1")
+WORK=$PREFIX.work
+JOBS=${JOBS:-$(nproc)}
+mkdir -p "$PREFIX" "$WORK"
+cd "$WORK"
+say() { echo "ps1-toolchain: $*"; }
+# A step's output to its log, and the log's end on standard error when the step fails
+step() {
+    local log=$1
+    shift
+    "$@" > "$log" 2>&1 || {
+        echo "ps1-toolchain: $* failed in $PWD; the end of $log:" >&2
+        tail -n 80 "$log" >&2
+        exit 1
+    }
+}
+
+fetch() { [ -s "$2" ] || curl -sSfL --retry 3 -o "$2" "$1"; }
+fetch "$GNU/gnu-keyring.gpg" gnu-keyring.gpg
+for file in "binutils/$BINUTILS.tar.xz" "gcc/$GCC/$GCC.tar.xz"; do
+    fetch "$GNU/$file" "$(basename "$file")"
+    fetch "$GNU/$file.sig" "$(basename "$file").sig"
+    gpgv --keyring ./gnu-keyring.gpg "$(basename "$file").sig" "$(basename "$file")"
+done
+fetch "https://sourceware.org/pub/newlib/$NEWLIB.tar.gz" "$NEWLIB.tar.gz"
+echo "$NEWLIB_SHA512  $NEWLIB.tar.gz" | sha512sum -c -
+sha256sum "$BINUTILS.tar.xz" "$GCC.tar.xz" "$NEWLIB.tar.gz"
+
+for archive in "$BINUTILS.tar.xz" "$GCC.tar.xz" "$NEWLIB.tar.gz"; do
+    [ -d "${archive%.tar.*}" ] || tar xf "$archive"
+done
+
+say "binutils"
+mkdir -p binutils-build && cd binutils-build
+step configure.log ../$BINUTILS/configure --prefix="$PREFIX" --target=$TARGET --disable-nls \
+    --disable-werror --disable-gprofng --disable-sim --disable-gdb
+step make.log make -j"$JOBS" MAKEINFO=true
+step install.log make install MAKEINFO=true
+cd "$WORK"
+export PATH="$PREFIX/bin:$PATH"
+
+say "gcc, its compiler and libgcc"
+mkdir -p gcc-build && cd gcc-build
+step configure.log env CFLAGS_FOR_TARGET="$FLAGS" ../$GCC/configure --prefix="$PREFIX" --target=$TARGET \
+    --with-arch=r3000 --with-float=soft --disable-multilib --enable-languages=c --with-newlib \
+    --without-headers --disable-nls --disable-shared --disable-threads --disable-libssp \
+    --disable-libgomp --disable-libquadmath --disable-libatomic --disable-werror
+step make.log make -j"$JOBS" all-gcc all-target-libgcc MAKEINFO=true
+step install.log make install-gcc install-target-libgcc MAKEINFO=true
+cd "$WORK"
+
+say "newlib, its libc and libm"
+mkdir -p newlib-build && cd newlib-build
+step configure.log env CFLAGS_FOR_TARGET="$FLAGS" ../$NEWLIB/configure --prefix="$PREFIX" \
+    --target=$TARGET --disable-multilib --disable-newlib-supplied-syscalls \
+    --enable-newlib-io-long-long --enable-newlib-io-c99-formats --disable-nls
+step make.log make -j"$JOBS" MAKEINFO=true
+step install.log make install MAKEINFO=true
+cd "$WORK"
+
+"$PREFIX/bin/$TARGET-gcc" --version | head -1
+say "done: $PREFIX"
