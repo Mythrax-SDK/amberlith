@@ -241,13 +241,26 @@ static void CheckNoBrowser(void) {
     UiKey keys[UI_FOOT_KEYS];
     const uint32_t with = UiStartKeys(keys, true);
     const uint32_t without = UiStartKeys(keys, false);
-    CHECK_TRUE(SUITE, "with no browser the start screen offers no tabs and L or R chooses nothing",
-               CHECK_NONE, stayed && drawn_apart && with == without + 1u,
+    // Its running screen says a cancel leads to the results: a foot of its own.
+    UiProgress progress;
+    memset(&progress, 0, sizeof(progress));
+    progress.heading = "Amberlith 0.2.0 (test)";
+    progress.step = 1u;
+    progress.steps = 3u;
+    progress.step_name = "libc";
+    UiComposeProgress(&direct, &progress);
+    const uint64_t to_start = Hash(g_fake.direct, FRAME_BYTES);
+    progress.no_browser = true;
+    UiComposeProgress(&direct, &progress);
+    const bool foot_apart = Hash(g_fake.direct, FRAME_BYTES) != to_start;
+    CHECK_TRUE(SUITE, "with no browser the start screen offers no tabs, L or R chooses nothing, and "
+                      "a cancel leads to the results",
+               CHECK_NONE, stayed && drawn_apart && with == without + 1u && foot_apart,
                "R asked tab %u, plus at 12 s begun %d at %llu ns; drawn apart from the tabbed "
                "screen %d; "
-               "keys %u with tabs, %u without",
+               "keys %u with tabs, %u without; the running screen's foot apart %d",
                (unsigned)chosen.tab_asked, (int)chosen.begun, (unsigned long long)g_fake.clock,
-               (int)drawn_apart, (unsigned)with, (unsigned)without);
+               (int)drawn_apart, (unsigned)with, (unsigned)without, (int)foot_apart);
 }
 
 static void CheckResumeLoop(void) {

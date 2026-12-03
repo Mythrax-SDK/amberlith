@@ -426,6 +426,7 @@ bool ScreensRunBegin(ScreensRun *run, const ScreenBackend *backend, const char *
     run->progress.steps = steps;
     run->progress.quick = quick;
     run->progress.padless = backend->pad == NULL;
+    run->progress.no_browser = backend->no_browser;
     UiProgressCountReset(&run->count);
     run->began = backend->now_ns();
     run->on = true;
