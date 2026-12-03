@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "fontvga.h"
@@ -1287,12 +1288,60 @@ void UiPageColour(uint32_t x, uint32_t y, uint32_t frame_width, uint32_t frame_h
     PageColourOf(&MENU, x, y, frame_width, frame_height, out);
 }
 
+/// Each look's page at one frame size, worked out once: every screen paints the whole page
+/// first, and a pixel of it (its grain and the corners' fall) costs an in-order processor more
+/// than the rest of a screen put together. NULL until a screen asks, or when there was no memory
+/// for it, and the page is then worked out a pixel at a time as it always was.
+static struct {
+    const Look *look;
+    uint32_t width;
+    uint32_t height;
+    uint8_t *pixels;
+} g_backdrops[2];
+
+/// The page of the look being drawn, at @p frame's size, worked out whole: NULL with no memory.
+static const uint8_t *BackdropOf(const UiFrame *frame) {
+    for (size_t i = 0; i < sizeof(g_backdrops) / sizeof(g_backdrops[0]); ++i) {
+        if (g_backdrops[i].look == g_look && g_backdrops[i].width == frame->width &&
+            g_backdrops[i].height == frame->height && g_backdrops[i].pixels != NULL) {
+            return g_backdrops[i].pixels;
+        }
+    }
+    // One slot a look: a new frame size takes its look's slot again.
+    const size_t slot = g_look == &MENU ? 0u : 1u;
+    free(g_backdrops[slot].pixels);
+    g_backdrops[slot].pixels = (uint8_t *)malloc((size_t)frame->width * frame->height * 4u);
+    g_backdrops[slot].look = g_look;
+    g_backdrops[slot].width = frame->width;
+    g_backdrops[slot].height = frame->height;
+    uint8_t *const pixels = g_backdrops[slot].pixels;
+    if (pixels == NULL) {
+        return NULL;
+    }
+    for (uint32_t row = 0; row < frame->height; ++row) {
+        for (uint32_t column = 0; column < frame->width; ++column) {
+            PageColourOf(g_look, column, row, frame->width, frame->height,
+                         pixels + ((size_t)row * frame->width + column) * 4u);
+        }
+    }
+    return pixels;
+}
+
 /// The page with its grain under a rectangle, following the frame, so a part drawn again meets
 /// the rest.
 static void Backdrop(const UiFrame *frame, uint32_t x, uint32_t y, uint32_t width,
                      uint32_t height) {
+    const uint8_t *const page = BackdropOf(frame);
     for (uint32_t row = y; row < y + height && row < frame->height; ++row) {
         uint8_t *const line = frame->pixels + (size_t)row * frame->pitch;
+        if (page != NULL) {
+            const uint32_t end = x + width < frame->width ? x + width : frame->width;
+            if (end > x) {
+                memcpy(line + (size_t)x * 4u, page + ((size_t)row * frame->width + x) * 4u,
+                       (size_t)(end - x) * 4u);
+            }
+            continue;
+        }
         for (uint32_t column = x; column < x + width && column < frame->width; ++column) {
             PageColourOf(g_look, column, row, frame->width, frame->height,
                          line + (size_t)column * 4u);
