@@ -72,13 +72,15 @@ step make.log make -j"$JOBS" all-gcc all-target-libgcc MAKEINFO=true
 step install.log make install-gcc install-target-libgcc MAKEINFO=true
 cd "$WORK"
 
+# newlib alone, without libgloss: its boards' start code is not the PS1's (ps1/start.S is), and its
+# MIPS one writes coprocessor 0 registers the R3000A has not
 say "newlib, its libc and libm"
 mkdir -p newlib-build && cd newlib-build
 step configure.log env CFLAGS_FOR_TARGET="$FLAGS" ../$NEWLIB/configure --prefix="$PREFIX" \
     --target=$TARGET --disable-multilib --disable-newlib-supplied-syscalls \
     --enable-newlib-io-long-long --enable-newlib-io-c99-formats --disable-nls
-step make.log make -j"$JOBS" MAKEINFO=true
-step install.log make install MAKEINFO=true
+step make.log make -j"$JOBS" all-target-newlib MAKEINFO=true
+step install.log make install-target-newlib MAKEINFO=true
 cd "$WORK"
 
 "$PREFIX/bin/$TARGET-gcc" --version | head -1
