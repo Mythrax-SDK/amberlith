@@ -64,9 +64,9 @@ Four things PSL1GHT and lv2 give a program differently from the other machines, 
 - **A larger main thread's stack.** lv2 gives the main thread the stack the program's process parameters ask for, in
   bytes: `SYS_PROCESS_PARAM` in `ps3/frontend.c` asks for 1 MiB (`0x100000`), the most there is, which the judge's
   journal and launch cases need, one of their frames 337 KiB on the PPU. PSL1GHT's `SYS_PROCESS_SPAWN_STACK_SIZE_1M`
-  (`0x70`) is no size to lv2: a console given it made the stack 64 KiB, and the program ended at its first frame of
-  58 KiB; an emulator that reads it as 1 MiB hides that. `ps3.mk` refuses an ELF whose `.sys_proc_param` asks for anything but `0x00100000`, and each launch
-  notes the stack lv2 gave, and says when it is less.
+  (`0x70`) is no size to lv2: a console given it made the stack 64 KiB, and the program ended at its first frame of 58
+  KiB; an emulator that reads it as 1 MiB hides that. `ps3.mk` refuses an ELF whose `.sys_proc_param` asks for
+  anything but `0x00100000`, and each launch notes the stack lv2 gave, and says when it is less.
 - **A folder for temporary files.** The support suite writes its checks under `TMPDIR`; the frontend makes
   `tmp` in its root and names it there.
 
@@ -85,7 +85,12 @@ No screens: a run leaves once its report is closed, whatever the mode file says,
 
 ### What it runs
 
-The judge first, always; then the libc family whole: libc, the C library alone (PSL1GHT's newlib); system, PSL1GHT's
+The judge first, always, with the references of the suites the PS3 runs, for now: the libc family's and the net
+family's, which judge the socket suite's skip (`RunReferenceLibc`, `RunReferenceNet`). The other references judge
+suites the PS3 has not, and its PPU takes half an hour over the Wimsy scene's alone, 40 to 50 times the host build's
+time: `wimsy: level 2 as asked` 85 s against 1.75 s, `the heavy levels' crowd` 470 s against 12 s (xspe: about 200 s
+for the first). They come back once they are made cheaper. Then the libc family whole: libc, the C library alone
+(PSL1GHT's newlib); system, PSL1GHT's
 threads (its pthreads over lv2's) and the clock above; socket, the network module's sockets on loopback, brought up by
 `netInitialize` ([libc](families/Libc.md)). The PS3's own suites come after these as they are written: its RSX through
 PSL1GHT's `rsx` library, as the Vita's gxm suite asks its GPU, is the first.

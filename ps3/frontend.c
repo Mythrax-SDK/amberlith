@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The PS3's frontend (docs/Frontends.md, docs/PS3.md): the engine as the other frontends run it,
-// from the game folder of its title, AMBR00001, with the PS3's steps: the judge, then the libc
-// family whole, the C library (PSL1GHT's newlib, as the consoles'), its threads and clock, and the
-// network module's sockets on loopback. No screens: a run leaves when its report is closed,
-// whatever the mode file says.
+// from the game folder of its title, AMBR00001, with the PS3's steps: the judge, with the references
+// of its own suites, then the libc family whole, the C library (PSL1GHT's newlib, as the
+// consoles'), its threads and clock, and the network module's sockets on loopback. No screens: a
+// run leaves when its report is closed, whatever the mode file says.
 
 #include <errno.h>
 #include <stdio.h>
@@ -27,11 +27,21 @@ static void RunSupportSteps(void) {
     RunSupportSettle();
 }
 
+// The references of the suites the PS3 runs, for now: the libc family's, and the net family's,
+// which judge the socket suite's skip. The others judge suites it has not, and its PPU takes half an
+// hour over the Wimsy scene's alone, 40 to 50 times the host build's time (level 2 as asked 85 s
+// against 1.75 s, the heavy levels' crowd 470 s against 12 s); they come back once they are made
+// cheaper. The DS and the GBA leave theirs out for their memory.
+static void RunReferenceSteps(void) {
+    RunReferenceLibc();
+    RunReferenceNet();
+}
+
 // The judge first and always, as on every frontend; then the C library's cases.
 static const RunnerStep STEPS[] = {
     { "selfcheck", RunSelfcheck, 0, false, false },
     { "support", RunSupportSteps, 0, false, false },
-    { "reference", RunReference, 0, false, false },
+    { "reference", RunReferenceSteps, 0, false, false },
     { "libc", RunLibc, MODE_FAMILY_LIBC, false, true },
     { "system", RunSystem, MODE_FAMILY_LIBC, false, true },
     { "socket", RunSocket, MODE_FAMILY_LIBC, false, true },
