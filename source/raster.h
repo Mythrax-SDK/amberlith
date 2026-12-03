@@ -23,6 +23,8 @@ typedef struct {
     float height;
 } RasterViewport;
 
+/// Taken and given by pointer: the EE's GCC 15.2 (n32, single-float) ends in an internal error on
+/// a struct of doubles passed or returned by value.
 typedef struct {
     double x;
     double y;
@@ -64,8 +66,8 @@ extern const float RASTER_LOWER_LEFT_HALF[6];
 extern const RasterViewport RASTER_FULL_VIEWPORT;
 extern const RasterViewport RASTER_HALF_VIEWPORT;
 
-/// Maps one clip space position with w of one into target space.
-RasterPoint RasterProject(const RasterViewport *viewport, float clip_x, float clip_y);
+/// Maps one clip space position with w of one into target space, into @p point.
+void RasterProject(RasterPoint *point, const RasterViewport *viewport, float clip_x, float clip_y);
 
 /// Builds the target space triangle three clip space corners land on.
 ///

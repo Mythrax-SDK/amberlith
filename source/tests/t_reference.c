@@ -35,7 +35,8 @@ static const RasterViewport FULL_TARGET = { 0.0f, 0.0f, 64.0f, 64.0f };
 static void CheckViewportTransform(void) {
     // Clip space nought is the middle of the target. With a 64 wide viewport that is 32.0, the
     // boundary between pixels 31 and 32, not the centre of either.
-    const RasterPoint middle = RasterProject(&FULL_TARGET, 0.0f, 0.0f);
+    RasterPoint middle;
+    RasterProject(&middle, &FULL_TARGET, 0.0f, 0.0f);
     CHECK_TRUE(SUITE, "clip space origin is the middle of the target", CHECK_NONE,
                middle.x == 32.0 && middle.y == 32.0,
                "origin landed at (%.4f,%.4f), expected (32,32)", middle.x, middle.y);
@@ -43,12 +44,14 @@ static void CheckViewportTransform(void) {
     // The corner that decides the direction of the vertical axis, and the one thing in this
     // file most likely to be wrong on a machine nobody has run it on yet. Plus one in y is the
     // top row, because the viewport's vertical scale is negative.
-    const RasterPoint top_right = RasterProject(&FULL_TARGET, 1.0f, 1.0f);
+    RasterPoint top_right;
+    RasterProject(&top_right, &FULL_TARGET, 1.0f, 1.0f);
     CHECK_TRUE(SUITE, "clip space plus y is the top of the target", CHECK_NONE,
                top_right.x == 64.0 && top_right.y == 0.0,
                "(+1,+1) landed at (%.4f,%.4f), expected (64,0)", top_right.x, top_right.y);
 
-    const RasterPoint bottom_left = RasterProject(&FULL_TARGET, -1.0f, -1.0f);
+    RasterPoint bottom_left;
+    RasterProject(&bottom_left, &FULL_TARGET, -1.0f, -1.0f);
     CHECK_TRUE(SUITE, "clip space minus y is the bottom of the target", CHECK_NONE,
                bottom_left.x == 0.0 && bottom_left.y == 64.0,
                "(-1,-1) landed at (%.4f,%.4f), expected (0,64)", bottom_left.x, bottom_left.y);
@@ -56,7 +59,8 @@ static void CheckViewportTransform(void) {
     // An offset viewport moves the rectangle and nothing else. Half of one of the drawing cases
     // is that claim, so it is pinned here where it costs nothing to check.
     const RasterViewport offset = { 16.0f, 16.0f, 32.0f, 32.0f };
-    const RasterPoint moved = RasterProject(&offset, -1.0f, 1.0f);
+    RasterPoint moved;
+    RasterProject(&moved, &offset, -1.0f, 1.0f);
     CHECK_TRUE(SUITE, "an offset viewport moves the rectangle", CHECK_NONE,
                moved.x == 16.0 && moved.y == 16.0,
                "(-1,+1) under a viewport at 16,16 landed at (%.4f,%.4f), expected (16,16)",
@@ -109,16 +113,16 @@ static void CheckCoverageRule(void) {
                "a degenerate triangle claimed a point");
 }
 
-/// Whether the three clip space corners of @p clip land on @p expected under @p viewport.
+/// Whether the three clip space corners of @p clip land on @p expected under @p viewport, each
+/// where it landed in @p landed.
 static bool LandsOn(const float clip[6], const RasterViewport *viewport,
-                    const RasterPoint expected[3]) {
+                    const RasterPoint expected[3], RasterPoint landed[3]) {
+    bool on = true;
     for (int corner = 0; corner < 3; ++corner) {
-        const RasterPoint point = RasterProject(viewport, clip[corner * 2], clip[corner * 2 + 1]);
-        if (point.x != expected[corner].x || point.y != expected[corner].y) {
-            return false;
-        }
+        RasterProject(&landed[corner], viewport, clip[corner * 2], clip[corner * 2 + 1]);
+        on = on && landed[corner].x == expected[corner].x && landed[corner].y == expected[corner].y;
     }
-    return true;
+    return on;
 }
 
 /// The geometry the rasterisation suite actually draws, projected through the viewport it
@@ -129,32 +133,28 @@ static bool LandsOn(const float clip[6], const RasterViewport *viewport,
 /// boundaries.
 static void CheckDrawnGeometry(void) {
     const RasterPoint slanted[3] = { { 9.0, 5.0 }, { 57.0, 19.0 }, { 23.0, 60.0 } };
+    RasterPoint landed[3];
+    const bool slanted_on = LandsOn(RASTER_SLANTED, &RASTER_FULL_VIEWPORT, slanted, landed);
     CHECK_TRUE(SUITE, "the slanted triangle lands on whole pixel boundaries", CHECK_NONE,
-               LandsOn(RASTER_SLANTED, &RASTER_FULL_VIEWPORT, slanted),
+               slanted_on,
                "it landed at (%.4f,%.4f) (%.4f,%.4f) (%.4f,%.4f), expected (9,5) (57,19) (23,60)",
-               RasterProject(&RASTER_FULL_VIEWPORT, RASTER_SLANTED[0], RASTER_SLANTED[1]).x,
-               RasterProject(&RASTER_FULL_VIEWPORT, RASTER_SLANTED[0], RASTER_SLANTED[1]).y,
-               RasterProject(&RASTER_FULL_VIEWPORT, RASTER_SLANTED[2], RASTER_SLANTED[3]).x,
-               RasterProject(&RASTER_FULL_VIEWPORT, RASTER_SLANTED[2], RASTER_SLANTED[3]).y,
-               RasterProject(&RASTER_FULL_VIEWPORT, RASTER_SLANTED[4], RASTER_SLANTED[5]).x,
-               RasterProject(&RASTER_FULL_VIEWPORT, RASTER_SLANTED[4], RASTER_SLANTED[5]).y);
+               landed[0].x, landed[0].y, landed[1].x, landed[1].y, landed[2].x, landed[2].y);
 
     // The same triangle through the offset viewport the seventh case uses. Half the size means
     // every corner lands on a half pixel boundary, which is still exact and still nowhere near a
     // pixel centre.
     const RasterPoint halved[3] = { { 20.5, 18.5 }, { 44.5, 25.5 }, { 27.5, 46.0 } };
+    const bool halved_on = LandsOn(RASTER_SLANTED, &RASTER_HALF_VIEWPORT, halved, landed);
     CHECK_TRUE(SUITE, "the offset viewport halves the triangle and moves it", CHECK_NONE,
-               LandsOn(RASTER_SLANTED, &RASTER_HALF_VIEWPORT, halved),
-               "it landed at (%.4f,%.4f), expected (20.5,18.5) for the first corner",
-               RasterProject(&RASTER_HALF_VIEWPORT, RASTER_SLANTED[0], RASTER_SLANTED[1]).x,
-               RasterProject(&RASTER_HALF_VIEWPORT, RASTER_SLANTED[0], RASTER_SLANTED[1]).y);
+               halved_on, "it landed at (%.4f,%.4f), expected (20.5,18.5) for the first corner",
+               landed[0].x, landed[0].y);
 
     const RasterPoint upper[3] = { { 16.0, 16.0 }, { 48.0, 16.0 }, { 48.0, 48.0 } };
     const RasterPoint lower[3] = { { 16.0, 16.0 }, { 48.0, 48.0 }, { 16.0, 48.0 } };
     CHECK_TRUE(SUITE, "the fill rule triangles are the two halves of a whole pixel square",
                CHECK_NONE,
-               LandsOn(RASTER_UPPER_RIGHT_HALF, &RASTER_FULL_VIEWPORT, upper) &&
-                   LandsOn(RASTER_LOWER_LEFT_HALF, &RASTER_FULL_VIEWPORT, lower),
+               LandsOn(RASTER_UPPER_RIGHT_HALF, &RASTER_FULL_VIEWPORT, upper, landed) &&
+                   LandsOn(RASTER_LOWER_LEFT_HALF, &RASTER_FULL_VIEWPORT, lower, landed),
                "one of the six corners did not land where the fill rule cases need it");
 }
 

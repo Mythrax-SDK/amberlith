@@ -116,10 +116,10 @@ static float ClipY(double y) {
     return (float)(1.0 - y / (TARGET_HEIGHT * 0.5));
 }
 
-static GpuVertex Vertex(TopologyPoint p, const uint8_t colour[4]) {
+static GpuVertex Vertex(const TopologyPoint *p, const uint8_t colour[4]) {
     GpuVertex v;
-    v.x = ClipX(p.x);
-    v.y = ClipY(p.y);
+    v.x = ClipX(p->x);
+    v.y = ClipY(p->y);
     v.z = 0.0f;
     v.u = 0.0f;
     v.v = 0.0f;
@@ -314,7 +314,7 @@ static bool Record(TopologyContext *x, const TopologyCase *c) {
     dkCmdBufSetPrimitiveRestart(x->gpu.cmdbuf, c->restart, c->restart_index);
 
     for (uint32_t i = 0; i < x->vertex_count; ++i) {
-        x->vertices[i] = Vertex(x->points[i], PALETTE[x->colours[i]]);
+        x->vertices[i] = Vertex(&x->points[i], PALETTE[x->colours[i]]);
     }
     if (!GpuBindTriangleState(&x->gpu, &x->vertex, &x->flat, x->vertices, x->vertex_count)) {
         return false;

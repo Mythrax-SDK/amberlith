@@ -300,12 +300,12 @@ static void Lines(void) {
     // A quad drawn as lines: the pixels its diagonal would draw are judged clear; two triangles
     // drawn as lines judge none of them clear, since the diagonal is theirs.
     const uint32_t quad = TopologySegments(TOPOLOGY_QUADS, IDENTITY, 4, s, 16);
-    const uint32_t stray = TopologyStrayPixels(TOPOLOGY_OUTLINE_AT, s, quad, TOPOLOGY_OUTLINE_AT[0],
-                                               TOPOLOGY_OUTLINE_AT[2]);
+    const uint32_t stray = TopologyStrayPixels(TOPOLOGY_OUTLINE_AT, s, quad,
+                                               &TOPOLOGY_OUTLINE_AT[0], &TOPOLOGY_OUTLINE_AT[2]);
     static const uint32_t TWO[6] = { 0, 1, 2, 0, 2, 3 };
     const uint32_t two = TopologySegments(TOPOLOGY_TRIANGLES, TWO, 6, s, 16);
-    const uint32_t shared = TopologyStrayPixels(TOPOLOGY_OUTLINE_AT, s, two, TOPOLOGY_OUTLINE_AT[0],
-                                                TOPOLOGY_OUTLINE_AT[2]);
+    const uint32_t shared = TopologyStrayPixels(TOPOLOGY_OUTLINE_AT, s, two,
+                                                &TOPOLOGY_OUTLINE_AT[0], &TOPOLOGY_OUTLINE_AT[2]);
     CHECK_TRUE(SUITE,
                "a line loop's closing side is judged drawn, a line strip's clear, and a quad's "
                "diagonal clear when drawn as lines",
