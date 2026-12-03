@@ -1,21 +1,25 @@
 // SPDX-FileCopyrightText: Copyright 2026 Amberlith contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// What newlib leaves to the system, on the PS1 (docs/PS1.md): standard output and error go to the
-// BIOS's TTY, the heap grows from the program's end up to the stack, and the program's end is the
-// BIOS's exit. There are no files, folders, threads or sockets here, so every call for one fails
-// with ENOSYS, which the engine says in its report; the declarations of the last three are
-// ps1/include's.
+// What newlib leaves to the system, on the PS1 (docs/PS1.md), under the names newlib's MIPS build
+// calls them by, without the underscore: standard output and error go to the BIOS's TTY, the heap
+// grows from the program's end up to the stack, and the program's end is the BIOS's exit. There are
+// no files, folders, threads or sockets here, so every call for one fails with ENOSYS, which the
+// engine says in its report; the declarations of folders and sockets are ps1/include's.
 
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdint.h>
 #include <sys/dirent.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/times.h>
 #include <sys/types.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "bios.h"
 
@@ -27,18 +31,19 @@ static struct {
     char *brk;
 } g_posix;
 
-int _write(int file, const char *bytes, int count) {
+ssize_t write(int file, const void *bytes, size_t count) {
     if (file != 1 && file != 2) {
         errno = EBADF;
         return -1;
     }
-    for (int i = 0; i < count; ++i) {
-        Ps1BiosPutchar((unsigned char)bytes[i]);
+    const unsigned char *const from = bytes;
+    for (size_t i = 0; i < count; ++i) {
+        Ps1BiosPutchar(from[i]);
     }
-    return count;
+    return (ssize_t)count;
 }
 
-void *_sbrk(ptrdiff_t change) {
+void *sbrk(ptrdiff_t change) {
     if (g_posix.brk == nullptr) {
         g_posix.brk = __heap_start;
     }
@@ -57,7 +62,7 @@ void *_sbrk(ptrdiff_t change) {
     }
 }
 
-int _fstat(int file, struct stat *status) {
+int fstat(int file, struct stat *status) {
     if (file < 0 || file > 2) {
         errno = EBADF;
         return -1;
@@ -66,7 +71,7 @@ int _fstat(int file, struct stat *status) {
     return 0;
 }
 
-int _isatty(int file) {
+int isatty(int file) {
     if (file < 0 || file > 2) {
         errno = EBADF;
         return 0;
@@ -74,26 +79,26 @@ int _isatty(int file) {
     return 1;
 }
 
-int _getpid(void) {
+pid_t getpid(void) {
     return 1;
 }
 
-int _kill(int process, int signal) {
+int kill(pid_t process, int signal) {
     errno = ENOSYS;
     return -1;
 }
 
-int _read(int file, char *bytes, int count) {
+ssize_t read(int file, void *bytes, size_t count) {
     errno = ENOSYS;
     return -1;
 }
 
-int _open(const char *path, int flags, int mode) {
+int open(const char *path, int flags, ...) {
     errno = ENOSYS;
     return -1;
 }
 
-int _close(int file) {
+int close(int file) {
     if (file >= 0 && file <= 2) {
         return 0;
     }
@@ -101,32 +106,32 @@ int _close(int file) {
     return -1;
 }
 
-off_t _lseek(int file, off_t offset, int whence) {
+off_t lseek(int file, off_t offset, int whence) {
     errno = ENOSYS;
     return -1;
 }
 
-int _stat(const char *path, struct stat *status) {
+int stat(const char *path, struct stat *status) {
     errno = ENOSYS;
     return -1;
 }
 
-int _unlink(const char *path) {
+int unlink(const char *path) {
     errno = ENOSYS;
     return -1;
 }
 
-int _link(const char *from, const char *to) {
+int link(const char *from, const char *to) {
     errno = ENOSYS;
     return -1;
 }
 
-int _gettimeofday(struct timeval *now, void *zone) {
+int gettimeofday(struct timeval *restrict now, void *restrict zone) {
     errno = ENOSYS;
     return -1;
 }
 
-clock_t _times(struct tms *spent) {
+clock_t times(struct tms *spent) {
     errno = ENOSYS;
     return (clock_t)-1;
 }
