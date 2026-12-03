@@ -1,0 +1,50 @@
+// SPDX-FileCopyrightText: Copyright 2026 Amberlith contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The PS1's frontend (docs/Frontends.md, docs/PS1.md), in the GBA's shape: no files for the
+// runner's journal and crash list, so the run is the report alone, with its mode compiled in: the
+// judge's selfcheck, the references of the libc family, then the libc suite, each line on the
+// BIOS's TTY (platform_ps1.c). Its 2 MiB hold neither the judge's support step nor the other
+// families' references, and it has no threads or clock for the system suite.
+
+#include <stdio.h>
+
+#include "mode.h"
+#include "platform.h"
+#include "report.h"
+#include "tests/tests.h"
+
+// The words of the mode file it has none of: a quick run of the libc family
+static const char PS1_MODE[] = "quick libc";
+
+typedef struct {
+    const char *name;
+    void (*run)(void);
+} Ps1Step;
+
+static const Ps1Step PS1_STEPS[] = {
+    { "selfcheck", RunSelfcheck },
+    { "reference", RunReferenceLibc },
+    { "libc", RunLibc },
+};
+
+int main(void) {
+    // No file system: the report says so in a note and goes on, every line on the TTY
+    ReportOpen("/amberlith/report.jsonl");
+    ReportNote("Amberlith %s (%s) starting", AMBERLITH_VERSION, AMBERLITH_BUILD);
+    const RunMode mode = ModeFromText(PS1_MODE);
+    char described[REPORT_NOTE_MAX + 1];
+    ModeDescribe(described, sizeof(described), &mode, (uint32_t)MODE_FAMILY_LIBC);
+    ReportNote("%s", described);
+    for (size_t i = 0; i < sizeof(PS1_STEPS) / sizeof(PS1_STEPS[0]); ++i) {
+        PS1_STEPS[i].run();
+    }
+    ReportSummary();
+    ReportClose();
+    char done[160];
+    const int length =
+        snprintf(done, sizeof(done), "AMBERLITH DONE passed=%zu failed=%zu skipped=%zu crashed=%zu",
+                 ReportPassed(), ReportFailed(), ReportSkipped(), ReportCrashed());
+    PlatformLog(done, (size_t)length);
+    return ReportFailed() == 0u ? 0 : 1;
+}

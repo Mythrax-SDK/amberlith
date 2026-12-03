@@ -1,0 +1,77 @@
+# On the PS1
+
+## Index
+
+* [The EXE](#the-exe)
+  * [Build it](#build-it)
+  * [Run it](#run-it)
+  * [What it runs](#what-it-runs)
+  * [What fits in its memory](#what-fits-in-its-memory)
+* [Where it leaves its report](#where-it-leaves-its-report)
+
+## The EXE
+
+`ps1/` is Amberlith's PS1 frontend ([Frontends](Frontends.md)): one PS-X EXE for the R3000A that holds the judge and
+the libc family's cases, the same C the NRO runs (`source/portable.txt`), in the GBA's shape: the report alone, its
+mode compiled in. Every machine that runs it writes the same report, so a case that passes on the console and fails in
+an emulator names something the emulator does differently.
+
+### Build it
+
+```sh
+tools/ps1-toolchain.sh /opt/ps1-toolchain              # once: binutils, GCC and newlib from their sources
+make -f ps1.mk PS1_TOOLCHAIN=/opt/ps1-toolchain        # build-ps1/amberlith.exe
+```
+
+`tools/ps1-toolchain.sh` builds the toolchain the CI keeps between runs: binutils 2.45, GCC 15.2.0 for C and newlib
+4.6.0, for `mipsel-none-elf`, MIPS I without a floating-point unit (`-march=r3000 -msoft-float`), every library with
+`-G0` and a section for each function. GNU's two tarballs are held to their signatures and GNU's keyring, newlib's to
+the sha512 sourceware publishes, before anything is unpacked. It needs a host C and C++ compiler, GMP, MPFR and MPC's
+headers, `curl` and `gpgv`.
+
+The program is C23 with GNU's extensions (`-std=gnu23 -Wall -Wextra -Werror`) on newlib, with no SDK: what newlib
+leaves to a system is `ps1/`'s.
+
+- `ps1/start.S` clears the zeroed data, sets the stack at the top of the RAM and calls `main`; its value goes to the
+  BIOS's `exit`, A(06h). The BIOS calls are jumps to `0xA0` with their number in `$t1`.
+- `ps1/posix.c` gives newlib its system calls: standard output and error to the BIOS's TTY, `putchar`, A(3Ch); the
+  heap from the program's end up to the stack. Files, folders, the clock, threads and sockets fail with `ENOSYS`.
+- `ps1/include` declares the folders and sockets newlib leaves to a system, for the engine to compile; `ps1.mk` opens
+  the declarations newlib keeps behind `_POSIX_TIMERS`, `_POSIX_MONOTONIC_CLOCK` and `_POSIX_THREADS`.
+- `ps1/exe.ld` lays the program out from `0x80010000`, and `tools/ps1-exe.py` makes the PS-X EXE the BIOS loads, as
+  psx-spx's "CDROM File Formats" lays it out: a header of 2048 bytes (`PS-X EXE`, the initial PC at `0x10`, the load
+  address at `0x18` and the size at `0x1C`, a whole number of 2048-byte sectors, every other field zero), then the
+  program. The CI checks it is the very file PSn00bSDK's `elf2x` (v0.24) makes of the same ELF.
+
+The build names itself from `VERSION` and git as the NRO's does ([Versions](Versions.md)), so a report's folder is the
+commit's.
+
+### Run it
+
+- On a console: sent through a serial cable by a loader, or from a disc. The report goes out the BIOS's TTY.
+- In xspe's PS1 machine: `kit --headless --no-gpu --exe build-ps1/amberlith.exe > out.txt`, then
+  `python3 tools/ps2-report.py out.txt -o report.jsonl`, which reads the PS1's TTY as it reads the PS2's.
+
+No screens: the run starts by itself and leaves once its report is closed.
+
+### What it runs
+
+The judge's selfcheck, the libc family's references and the libc suite, the C library alone (newlib)
+([libc](families/Libc.md)): the mode `quick libc`, compiled in. No system suite: the PS1 has no threads, and its
+clock would be a root counter's. No socket suite: it has no network.
+
+### What fits in its memory
+
+The PS1 has 2 MiB of RAM, the first 64 KiB the BIOS's. The program runs from `0x80010000`, the stack is the top 64 KiB,
+and the link is held to leave the heap at least 64 KiB between them; `ps1.mk` says what the code, the constants, the
+data and the zeroed data take. So the frontend differs from the others as the GBA's does:
+
+- **No runner, no files.** The run is the report alone, as on the GBA, with `BASELINE_CASES_MAX` at 16.
+- **The judge's other steps stay out.** Its support step keeps more than the PS1's memory, and `RunReference` holds
+  every family's references; the PS1's reference step is `RunReferenceLibc`, and the link leaves the rest out.
+
+## Where it leaves its report
+
+On the BIOS's TTY, every line in pieces of at most 254 bytes, each ending in a newline, as the PS2's are
+([On the PS2](PS2.md#where-it-leaves-its-report)), then `AMBERLITH DONE` with the counts. xspe prints the TTY as the
+program writes it; a console sends it out its serial port. There is no file: the report says so in a note.

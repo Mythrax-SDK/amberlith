@@ -8,7 +8,7 @@
 * [A new frontend](#a-new-frontend)
 
 One program, built for each machine it asks: the NRO for the console, an ExeFS for the Switch 2, the APK for
-Android, the VPK for the Vita, the 3DSX for the 3DS, the NDS for the DS, the ROM for the GBA, the SELF and its package for the PS3, the ELF for the PS2, the host build for a PC. Each build is a frontend around one engine, and every frontend writes the same report, so a report from a
+Android, the VPK for the Vita, the 3DSX for the 3DS, the NDS for the DS, the ROM for the GBA, the SELF and its package for the PS3, the ELF for the PS2, the EXE for the PS1, the host build for a PC. Each build is a frontend around one engine, and every frontend writes the same report, so a report from a
 machine and one from its emulator compare line by line ([The report](Report.md)).
 
 ## What the engine is
@@ -34,12 +34,12 @@ for its screens. It writes files with stdio; a machine with no file system gets 
 
 `source/platform.h` is all the engine asks of a machine beyond its C library:
 
-| What | Required | Console | Android | Vita | 3DS | DS | GBA | PS3 | PS2 | Host |
-|---|---|---|---|---|---|---|---|---|---|---|
-| `PlatformLog`, the machine's log | yes | the debug string service | logcat, tag `amberlith` | the kernel's `sceClibPrintf` | the kernel's debug string, `svcOutputDebugString` | no$gba's debug port (`nocashWrite`) | mGBA's debug registers, and the cartridge's SRAM | lv2's TTY, `sys_tty_write` | the EE's serial port (`sio_write`) | standard output |
-| `PlatformLogIsStandardOutput`, whether a case can read the log back | yes | no | no | no | no | no | no | no | no | yes |
-| `PlatformSocketsOpen`, for the socket suite | when it runs that suite | bsd (`socketInitializeDefault`) | nothing to bring up | no: not among its steps | soc:U (`socInit`, with a buffer of its own) | no: not among its steps | no: no network | the network module (`netInitialize`) | no: not among its steps | nothing to bring up |
-| `PlatformSurface*`, a surface to draw into and read back | when it runs a drawing suite of the engine's | no: its graphics family is deko3d's own | not yet | no: its gxm suite is its own | no | no | no | no | no | no |
+| What | Required | Console | Android | Vita | 3DS | DS | GBA | PS3 | PS2 | PS1 | Host |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `PlatformLog`, the machine's log | yes | the debug string service | logcat, tag `amberlith` | the kernel's `sceClibPrintf` | the kernel's debug string, `svcOutputDebugString` | no$gba's debug port (`nocashWrite`) | mGBA's debug registers, and the cartridge's SRAM | lv2's TTY, `sys_tty_write` | the EE's serial port (`sio_write`) | the BIOS's TTY, `putchar` A(3Ch) | standard output |
+| `PlatformLogIsStandardOutput`, whether a case can read the log back | yes | no | no | no | no | no | no | no | no | no | yes |
+| `PlatformSocketsOpen`, for the socket suite | when it runs that suite | bsd (`socketInitializeDefault`) | nothing to bring up | no: not among its steps | soc:U (`socInit`, with a buffer of its own) | no: not among its steps | no: no network | the network module (`netInitialize`) | no: not among its steps | no: no network | nothing to bring up |
+| `PlatformSurface*`, a surface to draw into and read back | when it runs a drawing suite of the engine's | no: its graphics family is deko3d's own | not yet | no: its gxm suite is its own | no | no | no | no | no | no | no |
 
 Files, time and threads come from the C library itself: stdio, `clock_gettime` and pthreads, which newlib on the
 consoles, bionic and glibc all have; PSL1GHT's newlib lacks the clock, which the PS3's frontend gives over lv2
@@ -76,6 +76,7 @@ The rest is the frontend's own code, around the runner's calls (`runner.h`):
 | The GBA (ROM) | `gba/frontend.c`, `gba/platform_gba.c` | none: the report on mGBA's log and in the cartridge's SRAM | the report alone, its mode `quick libc graphics` compiled in: the judge's selfcheck and the references of its suites, then the libc suite and graphics' gbavideo suite ([On the GBA](GBA.md)) |
 | The PS3 (SELF, PKG) | `ps3/frontend.c`, `ps3/platform_ps3.c`, `ps3/libc.c`, `ps3/screen.c` | `/dev_hdd0/game/AMBR00001/USRDIR` | judge always; libc (the libc, system and socket suites) when no word names one ([On the PS3](PS3.md)) |
 | The PS2 (ELF) | `ps2/frontend.c`, `ps2/platform_ps2.c` | `mc0:/AMBERLITH` on the memory card | judge always, with the libc family's references alone; libc (the libc and system suites) when no word names one ([On the PS2](PS2.md)) |
+| The PS1 (EXE) | `ps1/frontend.c`, `ps1/platform_ps1.c`, `ps1/posix.c`, `ps1/start.S` | none: the report on the BIOS's TTY | the report alone, its mode `quick libc` compiled in: the judge's selfcheck and the libc family's references, then the libc suite ([On the PS1](PS1.md)) |
 | Host | `source/host_main.c`, `source/platform_host.c` | none: `amberlith-host-report.jsonl` where it runs | the judge and the libc family, every time ([Build](Build.md#the-host-build)) |
 
 The console runs the libc family only when a word names it, so a run that names no family reports what it did
@@ -84,9 +85,9 @@ before the family existed.
 ## A new frontend
 
 1. A build that compiles `source/portable.txt` with its compiler, `-std=c11 -Wall -Wextra -Werror` or a later
-   standard (the Vita's `vita.mk` and the 3DS's `3ds.mk` take `-std=c23`, the DS's `nds.mk`, the GBA's `gba.mk` and
-   the PS2's `ps2.mk` `-std=gnu23` for their libraries' headers, the PS3's `ps3.mk` GCC 13's `-std=gnu2x` for
-   PSL1GHT's, the engine unchanged under them, [On the Vita](Vita.md)), and its own
+   standard (the Vita's `vita.mk` and the 3DS's `3ds.mk` take `-std=c23`, the DS's `nds.mk`, the GBA's `gba.mk`,
+   the PS2's `ps2.mk` and the PS1's `ps1.mk` `-std=gnu23` for their libraries' headers, the PS3's `ps3.mk` GCC
+   13's `-std=gnu2x` for PSL1GHT's, the engine unchanged under them, [On the Vita](Vita.md)), and its own
    sources beside them, and names its build as the Makefile does (`AMBERLITH_VERSION`, `AMBERLITH_BUILD`,
    `AMBERLITH_HASH`, [Versions](Versions.md)).
 2. `platform_<name>.c` with `PlatformLog`, `PlatformError`, and the sockets and the surface for the suites it runs.
