@@ -179,24 +179,6 @@ static const RunnerFrontend FRONTEND = {
 // The run, static: the journal and the crash list it holds are tens of kilobytes.
 static Runner runner;
 
-/// Writes the words the start screen chose into the mode file, when it was asked to; a file that
-/// cannot be written leaves the choice this run's alone, and says so.
-static void SaveModeFile(RunMode *mode) {
-    if (!mode->saved_by_screen) {
-        return;
-    }
-    static char text[MODE_FILE_MAX];
-    const size_t length = ModeFormat(text, sizeof(text) - 1u, mode);
-    text[length] = '\n';
-    text[length + 1u] = '\0';
-    if (!JournalWriteFile(runner.mode_path, text)) {
-        mode->saved_by_screen = false;
-        ReportNote("mode file: %s could not be written, so what the start screen chose is this "
-                   "run's only",
-                   runner.mode_path);
-    }
-}
-
 // The start screen's words, which the browser's start tab shows too.
 static UiStartInfo start_info;
 
@@ -205,19 +187,11 @@ static UiStartInfo start_info;
 /// a tab for the browser instead. Hands back the mode the run begins with, as it came when there
 /// was no screen, and in @p chosen the screen as it was left.
 static void FillStartInfo(const RunMode *from_file) {
-    UiStartInfo *const info = &start_info;
-    memset(info, 0, sizeof(*info));
     static char heading[96];
     snprintf(heading, sizeof(heading), "Amberlith %s (%s)", AMBERLITH_VERSION, AMBERLITH_BUILD);
-    info->heading = heading;
-    info->families_present = MODE_FAMILIES_PRESENT;
-    info->nvn_named = (ModeFamiliesNamed(from_file, MODE_FAMILIES_PRESENT) & MODE_FAMILY_NVN) != 0u;
-    const CrashList *const listed = ReportCrashList();
-    for (uint32_t i = 0; i < listed->count && info->listed_count < UI_START_LIST_MAX; ++i) {
-        info->listed_suite[info->listed_count] = listed->entries[i].suite;
-        info->listed_name[info->listed_count] = listed->entries[i].name;
-        ++info->listed_count;
-    }
+    ScreensStartInfo(&start_info, heading, MODE_FAMILIES_PRESENT,
+                     (ModeFamiliesNamed(from_file, MODE_FAMILIES_PRESENT) & MODE_FAMILY_NVN) != 0u,
+                     false);
 }
 
 static RunMode StartScreen(const RunMode *from_file, UiStartState *chosen) {
@@ -232,34 +206,11 @@ static RunMode StartScreen(const RunMode *from_file, UiStartState *chosen) {
 }
 
 /// The screen that asks whether to go on with the run the journal left in the middle, before
-/// anything is opened. Starting over makes the plan a new run's; the case the program ended
-/// inside stays in it, for the crash list.
+/// anything is opened (ScreensAskToGoOn).
 static void AskToGoOn(const RunMode *mode) {
-    static UiResumeInfo info;
-    memset(&info, 0, sizeof(info));
     static char heading[96];
     snprintf(heading, sizeof(heading), "Amberlith %s (%s)", AMBERLITH_VERSION, AMBERLITH_BUILD);
-    static char where[JOURNAL_SUITE_MAX + JOURNAL_NAME_MAX + 96u];
-    JournalDescribeStop(where, sizeof(where), &runner.plan, &runner.journal);
-    info.heading = heading;
-    info.where = where;
-    info.folder = runner.run_directory;
-    info.launch = runner.plan.launch;
-    const uint32_t families = RunnerFamilies(&runner, mode);
-    for (size_t i = 0; i < sizeof(STEPS) / sizeof(STEPS[0]); ++i) {
-        if (STEPS[i].family == 0u || (families & STEPS[i].family) != 0u) {
-            ++info.steps;
-            info.steps_done += JournalStepDone(&runner.journal, STEPS[i].name) ? 1u : 0u;
-        }
-    }
-    info.passed = runner.plan.counts.counts[JOURNAL_PASSED];
-    info.failed = runner.plan.counts.counts[JOURNAL_FAILED];
-    info.skipped = runner.plan.counts.counts[JOURNAL_SKIPPED];
-    info.crashed = runner.plan.counts.counts[JOURNAL_CRASHED];
-    bool start_over = false;
-    if (ViewerResumeScreen(&info, &start_over) && start_over) {
-        JournalPlanRestart(&runner.plan);
-    }
+    ScreensAskToGoOn(ViewerBackend(), &runner, mode, heading);
 }
 
 // ---- The browser (docs/UI.md) ---------------------------------------------------------------
@@ -777,7 +728,7 @@ int main(int argc, char **argv) {
             mode = StartScreen(&asked, &start);
             tab = start.tab_asked;
             if (tab == 0u) {
-                SaveModeFile(&mode);
+                ScreensSaveMode(runner.mode_path, &mode);
             }
         }
         if (tab != 0u) {

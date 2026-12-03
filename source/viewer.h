@@ -5,6 +5,7 @@
 
 #include "demo.h"
 #include "mode.h"
+#include "screens.h"
 #include "ui.h"
 
 #ifdef __cplusplus
@@ -14,6 +15,9 @@ extern "C" {
 /// The console half of the detailed mode: a window, a controller, and the loop between them.
 /// Everything it draws and every decision it makes about what to draw next is in ui.c, which
 /// the host build exercises; what is left here is the two the host has no equivalent of.
+
+/// The console's display, pad and keeper for the screens every frontend shares (screens.c).
+const ScreenBackend *ViewerBackend(void);
 
 /// Adds what the pad says, which is asked only when the file said quick, since the button can
 /// only add the detailed mode. After the report opens: a machine that cannot reach the pad still

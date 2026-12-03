@@ -14,6 +14,7 @@
 #include "perf.h"
 #include "picture.h"
 #include "report.h"
+#include "screens.h"
 #include "ui.h"
 #include "viewer.h"
 
@@ -30,8 +31,6 @@
 
 #define FRAME_NANOSECONDS 16000000ull
 
-// Static, because the index is eight kilobytes of case numbers and built once.
-static UiRun run;
 
 // One framebuffer for the program, made by the first screen that needs it and closed by the last:
 // under Eden, a graphics device made after a framebuffer was closed never finished its first
@@ -69,15 +68,6 @@ static void CloseScreen(void) {
 // the one framebuffer.
 static Mutex screen_lock;
 
-// Whether the running screen is what the window shows: the last frame drawn into it was that
-// screen's own. A demo's or a step's frames, the pad's screen and the listening screen take the
-// window from it, and B is not the running screen's to read until it has drawn again.
-static bool progress_shown;
-
-/// Another screen's frame went to the window. The lock is held.
-static void ProgressLostWindow(void) {
-    progress_shown = false;
-}
 
 static void ReadPad(PadState *pad) {
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
@@ -129,22 +119,26 @@ RunMode ViewerModeWithPad(RunMode from_file) {
     return ModeWithButton(from_file, (padGetButtons(&pad) & HidNpadButton_X) != 0u);
 }
 
-/// The start screen's buttons: up and down move the cursor, A takes the row under it, plus or
-/// minus begins from any row, X turns the crash list's choice from any row. Y chooses nothing,
-/// and is read only so an edge that holds it and X is known for a pad's whole mask.
-static uint32_t StartButtonsFrom(uint64_t pressed) {
+/// The console's buttons as the screens name them (screens.h).
+static uint32_t ScreenButtonsFrom(uint64_t pressed) {
     static const struct {
         uint64_t console;
         uint32_t screen;
     } MAP[] = {
-        { HidNpadButton_Plus | HidNpadButton_Minus, UI_START_BEGIN },
-        { HidNpadButton_A, UI_START_SELECT },
-        { HidNpadButton_Y, UI_START_Y },
-        { HidNpadButton_X, UI_START_TOGGLE_RETRY },
-        { HidNpadButton_AnyUp, UI_START_UP },
-        { HidNpadButton_AnyDown, UI_START_DOWN },
-        { HidNpadButton_L, UI_START_TAB_PREVIOUS },
-        { HidNpadButton_R, UI_START_TAB_NEXT },
+        { HidNpadButton_A, SCREEN_PAD_A },
+        { HidNpadButton_B, SCREEN_PAD_B },
+        { HidNpadButton_X, SCREEN_PAD_X },
+        { HidNpadButton_Y, SCREEN_PAD_Y },
+        { HidNpadButton_Plus, SCREEN_PAD_PLUS },
+        { HidNpadButton_Minus, SCREEN_PAD_MINUS },
+        { HidNpadButton_AnyUp, SCREEN_PAD_UP },
+        { HidNpadButton_AnyDown, SCREEN_PAD_DOWN },
+        { HidNpadButton_AnyLeft, SCREEN_PAD_LEFT },
+        { HidNpadButton_AnyRight, SCREEN_PAD_RIGHT },
+        { HidNpadButton_L, SCREEN_PAD_L },
+        { HidNpadButton_R, SCREEN_PAD_R },
+        { HidNpadButton_ZL, SCREEN_PAD_ZL },
+        { HidNpadButton_ZR, SCREEN_PAD_ZR },
     };
     uint32_t buttons = 0;
     for (size_t i = 0; i < sizeof(MAP) / sizeof(MAP[0]); ++i) {
@@ -155,127 +149,154 @@ static uint32_t StartButtonsFrom(uint64_t pressed) {
     return buttons;
 }
 
+// The console's display and pad for the screens every frontend shares (screens.c): the one
+// framebuffer, the first controller, the touch screen, the applet's loop, the lock the run's
+// thread, a demo's frames' thread and the keeper draw under, and the keeper on the other core.
+static PadState backend_pad;
+
+static bool BackendIsOpen(void) {
+    return screen_open;
+}
+
+static bool BackendFrameBegin(UiFrame *frame) {
+    uint32_t stride = 0;
+    uint8_t *const pixels = (uint8_t *)framebufferBegin(&screen, &stride);
+    if (pixels == NULL) {
+        return false;
+    }
+    if (stride < SCREEN_WIDTH * 4u) {
+        framebufferEnd(&screen);
+        return false;
+    }
+    frame->pixels = pixels;
+    frame->width = SCREEN_WIDTH;
+    frame->height = SCREEN_HEIGHT;
+    frame->pitch = stride;
+    return true;
+}
+
+static void BackendFrameEnd(void) {
+    framebufferEnd(&screen);
+}
+
+static void BackendPadBegin(void) {
+    ReadPad(&backend_pad);
+}
+
+static void BackendPad(uint32_t *held, uint32_t *down) {
+    padUpdate(&backend_pad);
+    *held = ScreenButtonsFrom(padGetButtons(&backend_pad));
+    *down = ScreenButtonsFrom(padGetButtonsDown(&backend_pad));
+}
+
+static void BackendTouch(uint32_t *count, uint32_t *x, uint32_t *y) {
+    HidTouchScreenState state;
+    memset(&state, 0, sizeof(state));
+    const bool read = ViewerTouchInit(NULL) && hidGetTouchScreenStates(&state, 1) > 0u &&
+                      state.count > 0;
+    *count = read ? (uint32_t)state.count : 0u;
+    *x = read ? state.touches[0].x : 0u;
+    *y = read ? state.touches[0].y : 0u;
+}
+
+static uint64_t BackendNow(void) {
+    return armTicksToNs(armGetSystemTick());
+}
+
+static void BackendSleep(uint64_t nanoseconds) {
+    svcSleepThread((s64)nanoseconds);
+}
+
+static bool BackendAlive(void) {
+    return appletMainLoop();
+}
+
+static void BackendLock(void) {
+    mutexLock(&screen_lock);
+}
+
+static void BackendUnlock(void) {
+    mutexUnlock(&screen_lock);
+}
+
+// The keeper: its thread and what it runs.
+static Thread keeper_thread;
+static void (*keeper_main)(void);
+
+#define KEEPER_STACK 0x8000
+// The lowest a program's thread takes on the console, under every thread a case makes: the
+// keeper runs on a core nothing else wants and never takes one from a case.
+#define KEEPER_PRIORITY 0x3B
+
+static void KeeperThread(void *argument) {
+    (void)argument;
+    keeper_main();
+}
+
+/// Starts the keeper on a core the run's thread is not on: a case that holds the run's core for
+/// minutes is what it is for. A machine that gives no thread keeps the screen as it was, drawn
+/// between cases, and the report says so.
+static bool BackendKeeperStart(void (*main)(void)) {
+    keeper_main = main;
+    const int core = svcGetCurrentProcessorNumber() == 0 ? 1 : 0;
+    Result rc = threadCreate(&keeper_thread, KeeperThread, NULL, NULL, KEEPER_STACK,
+                             KEEPER_PRIORITY, core);
+    if (R_SUCCEEDED(rc)) {
+        rc = threadStart(&keeper_thread);
+        if (R_FAILED(rc)) {
+            threadClose(&keeper_thread);
+        }
+    }
+    if (R_FAILED(rc)) {
+        ReportNote("running screen: the thread that draws it inside a long case did not start "
+                   "on core %d at priority %d, result 0x%x: the screen is drawn between cases "
+                   "only, and a long case leaves it still",
+                   core, KEEPER_PRIORITY, (unsigned)rc);
+        return false;
+    }
+    return true;
+}
+
+static void BackendKeeperJoin(void) {
+    threadWaitForExit(&keeper_thread);
+    threadClose(&keeper_thread);
+}
+
+static const ScreenBackend BACKEND = {
+    .width = SCREEN_WIDTH,
+    .height = SCREEN_HEIGHT,
+    .open = OpenScreen,
+    .is_open = BackendIsOpen,
+    .frame_begin = BackendFrameBegin,
+    .frame_end = BackendFrameEnd,
+    .pad_begin = BackendPadBegin,
+    .pad = BackendPad,
+    .touch = BackendTouch,
+    .now_ns = BackendNow,
+    .sleep_ns = BackendSleep,
+    .alive = BackendAlive,
+    .lock = BackendLock,
+    .unlock = BackendUnlock,
+    .keeper_start = BackendKeeperStart,
+    .keeper_join = BackendKeeperJoin,
+};
+
+const ScreenBackend *ViewerBackend(void) {
+    return &BACKEND;
+}
+
 bool ViewerStartScreen(const UiStartInfo *info, const RunMode *from_file, UiStartState *chosen) {
     if (info == NULL || from_file == NULL || chosen == NULL) {
         return false;
     }
-    UiStartState state = UiStartOpen(from_file, info->families_present);
-    *chosen = state;
-    if (!OpenScreen()) {
-        return false;
-    }
-    PadState pad;
-    ReadPad(&pad);
-    UiTouch touch;
-    UiTouchReset(&touch);
-    const uint64_t opened = armGetSystemTick();
-    bool pressed = false;
-    uint32_t shown_left = UINT32_MAX;
-    uint32_t frames_seen = 0;
-    while (appletMainLoop() && !state.begun && state.tab_asked == 0u) {
-        padUpdate(&pad);
-        const uint64_t down = padGetButtonsDown(&pad);
-        if (frames_seen >= UI_SETTLING_FRAMES && down != 0u) {
-            pressed = true;
-        }
-        state = UiStartStep(state, StartButtonsFrom(down), frames_seen, info);
-        UiTap tap;
-        const UiTouchEvent touched = ReadTouch(&touch, frames_seen, &tap);
-        pressed = pressed || touched != UI_TOUCH_NONE;
-        if (touched == UI_TOUCH_TAP) {
-            state = UiStartTap(state, &tap, SCREEN_WIDTH, SCREEN_HEIGHT, info);
-        }
-        if (frames_seen < UI_SETTLING_FRAMES) {
-            ++frames_seen;
-        }
-        const uint64_t elapsed = armTicksToNs(armGetSystemTick() - opened);
-        if (UiStartTimesOut(elapsed, pressed)) {
-            break;
-        }
-        const uint32_t left = UiStartSecondsLeft(elapsed, pressed);
-        if (state.changed || left != shown_left) {
-            uint32_t stride = 0;
-            UiFrame frame = { (uint8_t *)framebufferBegin(&screen, &stride), SCREEN_WIDTH,
-                              SCREEN_HEIGHT, stride };
-            UiComposeStart(&frame, info, state, left);
-            framebufferEnd(&screen);
-            state.changed = false;
-            shown_left = left;
-        }
-        svcSleepThread(FRAME_NANOSECONDS);
-    }
     // Left open through the run, for the viewer to draw the results into: the suites draw
     // offscreen, and the window keeps the last frame shown here until then.
-    *chosen = state;
-    return true;
-}
-
-/// The resume screen's buttons: up and down move, A confirms.
-static uint32_t ResumeButtonsFrom(uint64_t pressed) {
-    uint32_t buttons = 0;
-    if ((pressed & HidNpadButton_AnyUp) != 0u) {
-        buttons |= UI_RESUME_UP;
-    }
-    if ((pressed & HidNpadButton_AnyDown) != 0u) {
-        buttons |= UI_RESUME_DOWN;
-    }
-    if ((pressed & HidNpadButton_A) != 0u) {
-        buttons |= UI_RESUME_CHOOSE;
-    }
-    return buttons;
+    return ScreensStart(&BACKEND, info, UiStartOpen(from_file, info->families_present), chosen);
 }
 
 bool ViewerResumeScreen(const UiResumeInfo *info, bool *start_over) {
-    if (start_over != NULL) {
-        *start_over = false;
-    }
-    if (info == NULL || start_over == NULL || !OpenScreen()) {
-        return false;
-    }
-    PadState pad;
-    ReadPad(&pad);
-    UiTouch touch;
-    UiTouchReset(&touch);
-    UiResumeState state = UiResumeOpen();
-    const uint64_t opened = armGetSystemTick();
-    bool pressed = false;
-    uint32_t shown_left = UINT32_MAX;
-    uint32_t frames_seen = 0;
-    while (appletMainLoop() && !state.decided) {
-        padUpdate(&pad);
-        const uint64_t down = padGetButtonsDown(&pad);
-        if (frames_seen >= UI_SETTLING_FRAMES && down != 0u) {
-            pressed = true;
-        }
-        state = UiResumeStep(state, ResumeButtonsFrom(down), frames_seen);
-        UiTap tap;
-        const UiTouchEvent touched = ReadTouch(&touch, frames_seen, &tap);
-        pressed = pressed || touched != UI_TOUCH_NONE;
-        if (touched == UI_TOUCH_TAP) {
-            state = UiResumeTap(state, &tap, SCREEN_WIDTH, SCREEN_HEIGHT);
-        }
-        if (frames_seen < UI_SETTLING_FRAMES) {
-            ++frames_seen;
-        }
-        const uint64_t elapsed = armTicksToNs(armGetSystemTick() - opened);
-        if (UiResumeTimesOut(elapsed, pressed)) {
-            break;
-        }
-        const uint32_t left = UiResumeSecondsLeft(elapsed, pressed);
-        if (state.changed || left != shown_left) {
-            uint32_t stride = 0;
-            UiFrame frame = { (uint8_t *)framebufferBegin(&screen, &stride), SCREEN_WIDTH,
-                              SCREEN_HEIGHT, stride };
-            UiComposeResume(&frame, info, state, left);
-            framebufferEnd(&screen);
-            state.changed = false;
-            shown_left = left;
-        }
-        svcSleepThread(FRAME_NANOSECONDS);
-    }
     // Left open, as the start screen leaves it, for the screens after it.
-    *start_over = state.decided && state.start_over;
-    return true;
+    return ScreensResume(&BACKEND, info, start_over);
 }
 
 /// The browser's buttons from the console's: the directions, A open, B back, X mark (and the
@@ -440,40 +461,15 @@ bool ViewerScreenUp(void) {
 }
 
 const UiRun *ViewerIndexRun(const char *heading) {
-    // What the run recorded, and nothing else: the cases as their lines went out, and the count
-    // the report's own summary carries, so a store that ran out is said to have.
-    size_t count = 0;
-    const ReportRecord *const records = ReportRecords(&count);
-    UiRunIndex(&run, records, (uint32_t)count,
-               (uint32_t)(ReportPassed() + ReportFailed() + ReportSkipped() + ReportCrashed()));
-    run.heading = heading;
-    return &run;
+    return ScreensIndexRun(heading);
 }
 
 /// @p pixels, @p width by @p height, scaled up by whole steps to fit and centred on the screen's
-/// buffer @p out.
+/// buffer @p out: the shared drawing (ScreensDrawImage) on the framebuffer's stride.
 static void DrawImage(uint8_t *out, uint32_t stride, const uint8_t *pixels, uint32_t width,
                       uint32_t height) {
-    const uint32_t across = SCREEN_WIDTH / width;
-    const uint32_t down = SCREEN_HEIGHT / height;
-    const uint32_t scale = across < down ? across : down;
-    const uint32_t left = (SCREEN_WIDTH - width * scale) / 2u;
-    const uint32_t top = (SCREEN_HEIGHT - height * scale) / 2u;
-    static const uint8_t BACKGROUND[4] = { 0x0F, 0x0F, 0x14, 0xFF };
-    for (uint32_t y = 0; y < SCREEN_HEIGHT; ++y) {
-        uint8_t *const row = out + (size_t)y * stride;
-        const bool inside_y = y >= top && y < top + height * scale;
-        if (inside_y && scale == 1u && width == SCREEN_WIDTH) {
-            memcpy(row, pixels + (size_t)(y - top) * width * 4u, (size_t)width * 4u);
-            continue;
-        }
-        for (uint32_t x = 0; x < SCREEN_WIDTH; ++x) {
-            const bool inside = inside_y && x >= left && x < left + width * scale;
-            const size_t at = (size_t)((y - top) / scale) * width + (x - left) / scale;
-            const uint8_t *const from = inside ? pixels + at * 4u : BACKGROUND;
-            memcpy(row + (size_t)x * 4u, from, 4u);
-        }
-    }
+    const UiFrame frame = { out, SCREEN_WIDTH, SCREEN_HEIGHT, stride };
+    ScreensDrawImage(&frame, pixels, width, height);
 }
 
 // The demo running, when the browser runs one: its HUD and the pause menu over its frames, both
@@ -646,7 +642,7 @@ bool ViewerShowImage(const uint8_t *pixels, uint32_t width, uint32_t height) {
         }
     }
     framebufferEnd(&screen);
-    ProgressLostWindow();
+    ScreensProgressLostWindow();
     mutexUnlock(&screen_lock);
     if (!demo.on || demo.paused) {
         // A frame shown again under the menu is no new frame, and its time no frame's.
@@ -672,185 +668,16 @@ bool ViewerShowImage(const uint8_t *pixels, uint32_t width, uint32_t height) {
 }
 
 
-// The running screen, drawn into the program's one framebuffer while the run is on: by the run's
-// own thread between cases and, inside a case that lasts, by its keeper, a thread beside the run.
-// Nothing here is read by a case: the counts are the report's, the pass is the timer's.
-static bool progress_on;
-static UiProgress progress;
-// The pad the running screen reads for B, which cancels a run a person attends.
-static PadState progress_pad;
-static bool progress_pad_open;
-static UiProgressCancel progress_cancel;
-// The report was told of the cancel: only the run's thread writes to the report.
-static bool progress_cancel_told;
-static UiProgressCount progress_count;
-static uint64_t progress_began;
-static uint64_t progress_drawn;
-static bool progress_drawn_once;
-static char progress_suite[REPORT_KEPT_SUITE];
-static char progress_name[REPORT_KEPT_NAME];
-
-// The keeper: its thread, when the last frame it drew was, and the word that ends it.
-static Thread keeper_thread;
-static bool keeper_on;
-static bool keeper_stop;
-static uint64_t keeper_drawn;
-
-#define KEEPER_STACK 0x8000
-// The lowest a program's thread takes on the console, under every thread a case makes: the
-// keeper runs on a core nothing else wants and never takes one from a case.
-#define KEEPER_PRIORITY 0x3B
-
 // The listening sequence's screen and the pad screen are each up from their first frame to their
 // close, and the running screen keeps off them; declared here, set below.
 static bool listen_open;
 static bool pad_open;
 
-/// One look at B while the running screen has the window, by either thread: whether it is the
-/// press that cancels, which the screen then says. The lock is held.
-static bool ProgressLookAtB(void) {
-    if (!progress_pad_open || progress.quick || progress.cancelling) {
-        return false;
-    }
-    // Held, not newly pressed: a look is one moment, and the press may be older than it.
-    padUpdate(&progress_pad);
-    if (!UiProgressCancelLook(&progress_cancel,
-                              (padGetButtons(&progress_pad) & HidNpadButton_B) != 0u)) {
-        return false;
-    }
-    progress.cancelling = true;
-    return true;
-}
-
-/// The running screen as it is now, into the framebuffer. The lock is held.
-static bool ProgressCompose(uint64_t now) {
-    progress.elapsed_ns = armTicksToNs(now - progress_began);
-    uint32_t stride = 0;
-    uint8_t *const pixels = (uint8_t *)framebufferBegin(&screen, &stride);
-    if (pixels == NULL) {
-        return false;
-    }
-    if (stride >= SCREEN_WIDTH * 4u) {
-        const UiFrame frame = { pixels, SCREEN_WIDTH, SCREEN_HEIGHT, stride };
-        UiComposeProgress(&frame, &progress);
-    }
-    framebufferEnd(&screen);
-    progress_shown = true;
-    return true;
-}
-
-/// The run's own thread at a case's start or end, or a step's: B looked at, the counts taken
-/// from the report and the timer, which only this thread asks, and the frame drawn when one is
-/// due.
-static void ProgressDraw(bool step_began) {
+/// Tells the running screen whether another screen holds the window now.
+static void HoldProgress(void) {
     mutexLock(&screen_lock);
-    if (!progress_on || !screen_open || listen_open || pad_open) {
-        mutexUnlock(&screen_lock);
-        return;
-    }
-    if (!progress_shown) {
-        UiProgressCancelReset(&progress_cancel);
-    } else {
-        (void)ProgressLookAtB();
-    }
-    // The keeper's look may have seen the press: the report hears of it here, from this thread.
-    const bool tell = progress.cancelling && !progress_cancel_told;
-    progress_cancel_told = progress.cancelling;
-    progress.passed = (uint32_t)ReportPassed();
-    progress.failed = (uint32_t)ReportFailed();
-    progress.skipped = (uint32_t)ReportSkipped();
-    progress.crashed = (uint32_t)ReportCrashed();
-    progress.pass = progress.passes > 0u ? PerfPassNumber() : 0u;
-    progress.case_number = progress_count.count;
-    // How many the pass before met is how many this one will, from the second pass on.
-    progress.case_total = progress.pass > 1u ? progress_count.previous : 0u;
-    const uint64_t now = armGetSystemTick();
-    if (UiProgressDue(progress_drawn_once, armTicksToNs(progress_drawn), armTicksToNs(now),
-                      step_began || tell) &&
-        ProgressCompose(now)) {
-        progress_drawn = now;
-        progress_drawn_once = true;
-    }
+    ScreensProgressHeld(listen_open || pad_open);
     mutexUnlock(&screen_lock);
-    if (tell) {
-        ReportCancel();
-    }
-}
-
-/// The keeper's thread: a look at B every UI_PROGRESS_LOOK_NANOSECONDS and a frame when the run's
-/// thread has drawn none for a while, only while the running screen has the window. It asks the
-/// report and the timer nothing: what it draws is what the run's thread left at its last case.
-static void KeeperMain(void *argument) {
-    (void)argument;
-    for (;;) {
-        svcSleepThread((s64)UI_PROGRESS_LOOK_NANOSECONDS);
-        mutexLock(&screen_lock);
-        const bool stop = keeper_stop;
-        if (!stop && progress_on && progress_shown) {
-            const bool asked = ProgressLookAtB();
-            const uint64_t now = armGetSystemTick();
-            if (UiProgressKeeperDraws(armTicksToNs(progress_drawn), armTicksToNs(keeper_drawn),
-                                      armTicksToNs(now), asked, progress.passes > 0u) &&
-                ProgressCompose(now)) {
-                keeper_drawn = now;
-            }
-        }
-        mutexUnlock(&screen_lock);
-        if (stop) {
-            return;
-        }
-    }
-}
-
-/// Starts the keeper on a core the run's thread is not on: a case that holds the run's core for
-/// minutes is what it is for. A machine that gives no thread keeps the screen as it was, drawn
-/// between cases, and the report says so.
-static void KeeperStart(void) {
-    if (keeper_on) {
-        return;
-    }
-    keeper_stop = false;
-    keeper_drawn = 0u;
-    const int core = svcGetCurrentProcessorNumber() == 0 ? 1 : 0;
-    Result rc = threadCreate(&keeper_thread, KeeperMain, NULL, NULL, KEEPER_STACK,
-                             KEEPER_PRIORITY, core);
-    if (R_SUCCEEDED(rc)) {
-        rc = threadStart(&keeper_thread);
-        if (R_FAILED(rc)) {
-            threadClose(&keeper_thread);
-        }
-    }
-    if (R_FAILED(rc)) {
-        ReportNote("running screen: the thread that draws it inside a long case did not start "
-                   "on core %d at priority %d, result 0x%x: the screen is drawn between cases "
-                   "only, and a long case leaves it still",
-                   core, KEEPER_PRIORITY, (unsigned)rc);
-        return;
-    }
-    keeper_on = true;
-}
-
-static void KeeperStop(void) {
-    if (!keeper_on) {
-        return;
-    }
-    mutexLock(&screen_lock);
-    keeper_stop = true;
-    mutexUnlock(&screen_lock);
-    threadWaitForExit(&keeper_thread);
-    threadClose(&keeper_thread);
-    keeper_on = false;
-}
-
-static void ProgressWatch(const char *suite, const char *name, bool started) {
-    mutexLock(&screen_lock);
-    UiProgressCountCase(&progress_count, progress.passes > 0u ? PerfPassNumber() : 0u, started);
-    snprintf(progress_suite, sizeof(progress_suite), "%s", suite != NULL ? suite : "");
-    snprintf(progress_name, sizeof(progress_name), "%s", name != NULL ? name : "");
-    progress.suite = progress_suite;
-    progress.name = progress_name;
-    mutexUnlock(&screen_lock);
-    ProgressDraw(false);
 }
 
 void ViewerProgressBegin(const char *heading, const char *folder, uint32_t steps, bool quick,
@@ -858,56 +685,17 @@ void ViewerProgressBegin(const char *heading, const char *folder, uint32_t steps
     if (!screen_open && !(open && OpenScreen())) {
         return;
     }
-    mutexLock(&screen_lock);
-    memset(&progress, 0, sizeof(progress));
-    if (!quick) {
-        ReadPad(&progress_pad);
-        progress_pad_open = true;
-    }
-    progress.heading = heading;
-    progress.folder = folder;
-    progress.steps = steps;
-    progress.quick = quick;
-    UiProgressCountReset(&progress_count);
-    progress_cancel_told = false;
-    progress_began = armGetSystemTick();
-    progress_drawn_once = false;
-    ProgressLostWindow();
-    progress_on = true;
-    mutexUnlock(&screen_lock);
-    ReportSetWatcher(ProgressWatch);
-    KeeperStart();
+    ScreensProgressBegin(&BACKEND, heading, folder, steps, quick, open);
+    ReportSetWatcher(ScreensProgressWatch);
 }
 
 void ViewerProgressStep(uint32_t step, const char *name, bool timed) {
-    mutexLock(&screen_lock);
-    if (!progress_on) {
-        mutexUnlock(&screen_lock);
-        return;
-    }
-    progress.step = step;
-    progress.step_name = name;
-    progress.passes = timed ? PERF_WARMUPS + PERF_REHEARSALS + 1u : 0u;
-    progress.suite = NULL;
-    progress.name = NULL;
-    UiProgressCountReset(&progress_count);
-    mutexUnlock(&screen_lock);
-    ProgressDraw(true);
+    ScreensProgressStep(step, name, timed);
 }
 
 void ViewerProgressEnd(void) {
     ReportSetWatcher(NULL);
-    KeeperStop();
-    mutexLock(&screen_lock);
-    progress_on = false;
-    // A press the keeper saw in the run's last case, with no case after it to tell the report:
-    // the browser goes back to the start for it, as for any other cancel.
-    const bool tell = progress.cancelling && !progress_cancel_told;
-    progress_cancel_told = progress.cancelling;
-    mutexUnlock(&screen_lock);
-    if (tell) {
-        ReportCancel();
-    }
+    ScreensProgressEnd();
 }
 
 // The listening sequence's screen, up during the sequence to name what is playing; it is not
@@ -934,6 +722,7 @@ static bool ListenReady(void) {
     }
     listen_opened_screen = !was_open;
     listen_open = true;
+    HoldProgress();
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     padInitializeDefault(&listen_pad);
     listen_pad_ready = true;
@@ -960,7 +749,7 @@ void ViewerListenShow(UiListenScreen shown, double left, double right) {
     const UiFrame frame = { pixels, SCREEN_WIDTH, SCREEN_HEIGHT, stride };
     UiComposeListen(&frame, shown, left, right);
     framebufferEnd(&screen);
-    ProgressLostWindow();
+    ScreensProgressLostWindow();
     mutexUnlock(&screen_lock);
     listen_screen = shown;
     listen_left = left;
@@ -1005,6 +794,7 @@ void ViewerListenClose(void) {
         CloseScreen();
     }
     listen_open = false;
+    HoldProgress();
     listen_tried = true;
     listen_pad_ready = false;
     listen_drawn = false;
@@ -1025,6 +815,7 @@ bool ViewerPadShow(const UiPadScreen *shown) {
         }
         pad_opened_screen = !was_open;
         pad_open = true;
+        HoldProgress();
     }
     mutexLock(&screen_lock);
     uint32_t stride = 0;
@@ -1038,7 +829,7 @@ bool ViewerPadShow(const UiPadScreen *shown) {
         UiComposePad(&frame, shown);
     }
     framebufferEnd(&screen);
-    ProgressLostWindow();
+    ScreensProgressLostWindow();
     mutexUnlock(&screen_lock);
     return true;
 }
@@ -1054,6 +845,7 @@ bool ViewerTouchShow(const UiTouchScreen *shown) {
         }
         pad_opened_screen = !was_open;
         pad_open = true;
+        HoldProgress();
     }
     mutexLock(&screen_lock);
     uint32_t stride = 0;
@@ -1067,7 +859,7 @@ bool ViewerTouchShow(const UiTouchScreen *shown) {
         UiComposeTouch(&frame, shown);
     }
     framebufferEnd(&screen);
-    ProgressLostWindow();
+    ScreensProgressLostWindow();
     mutexUnlock(&screen_lock);
     return true;
 }
@@ -1077,6 +869,7 @@ void ViewerPadClose(void) {
         CloseScreen();
     }
     pad_open = false;
+    HoldProgress();
     pad_opened_screen = false;
 }
 
