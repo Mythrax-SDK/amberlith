@@ -8,6 +8,7 @@
 
 #include "coverageref.h"
 #include "fontvga.h"
+#include "roundref.h"
 #include "wimsymesh.h"
 #include "wimsyref.h"
 
@@ -1644,11 +1645,11 @@ static void TexelAt(WimsyTexture texture, uint32_t level, int64_t x, int64_t y, 
 static void Bilinear(WimsyTexture texture, uint32_t level, double u, double v, double out[3]) {
     const double side = (double)(WimsyTextureSide(texture) >> level);
     const double x = u * (side > 1.0 ? side : 1.0) - 0.5, y = v * (side > 1.0 ? side : 1.0) - 0.5;
-    const double fx = x - floor(x), fy = y - floor(y);
+    const double fx = x - RefFloor(x), fy = y - RefFloor(y);
     double texel[4][3];
     for (uint32_t i = 0; i < 4u; ++i) {
-        TexelAt(texture, level, (int64_t)floor(x) + (int64_t)(i & 1u),
-                (int64_t)floor(y) + (int64_t)(i >> 1), texel[i]);
+        TexelAt(texture, level, (int64_t)RefFloor(x) + (int64_t)(i & 1u),
+                (int64_t)RefFloor(y) + (int64_t)(i >> 1), texel[i]);
     }
     for (uint32_t k = 0; k < 3u; ++k) {
         const double top = texel[0][k] + (texel[1][k] - texel[0][k]) * fx;
@@ -1662,8 +1663,8 @@ static void Bilinear(WimsyTexture texture, uint32_t level, double u, double v, d
 static void TexelRange(WimsyTexture texture, double u, double v, double least, double most,
                        double low[3], double high[3]) {
     const uint32_t last = WimsyTextureLevels(texture) - 1u;
-    const uint32_t from = least <= 0.0 ? 0u : (uint32_t)floor(least);
-    const uint32_t to = most <= 0.0 ? 0u : most >= (double)last ? last : (uint32_t)ceil(most);
+    const uint32_t from = least <= 0.0 ? 0u : (uint32_t)RefFloor(least);
+    const uint32_t to = most <= 0.0 ? 0u : most >= (double)last ? last : (uint32_t)RefCeil(most);
     for (uint32_t k = 0; k < 3u; ++k) {
         low[k] = 255.0;
         high[k] = 0.0;
@@ -1672,8 +1673,8 @@ static void TexelRange(WimsyTexture texture, double u, double v, double least, d
         const double side = (double)(WimsyTextureSide(texture) >> level);
         const double x = u * (side > 1.0 ? side : 1.0) - 0.5, y = v * (side > 1.0 ? side : 1.0) - 0.5;
         // A sixteenth of a texel either way, for where a machine's own arithmetic puts the lookup.
-        for (int64_t ty = (int64_t)floor(y - 0.0625); ty <= (int64_t)floor(y + 0.0625) + 1; ++ty) {
-            for (int64_t tx = (int64_t)floor(x - 0.0625); tx <= (int64_t)floor(x + 0.0625) + 1;
+        for (int64_t ty = (int64_t)RefFloor(y - 0.0625); ty <= (int64_t)RefFloor(y + 0.0625) + 1; ++ty) {
+            for (int64_t tx = (int64_t)RefFloor(x - 0.0625); tx <= (int64_t)RefFloor(x + 0.0625) + 1;
                  ++tx) {
                 double texel[3];
                 TexelAt(texture, level, tx, ty, texel);
@@ -1729,13 +1730,13 @@ static void ShadeTexture(const Scene *scene, const Triangle *t, double x, double
         double level = (longer > 0.0 ? log2(longer) : 0.0) + (double)scene->machine.coarser;
         level = level < 0.0 ? 0.0 : level > last ? last : level;
         if (!scene->machine.between_levels) {
-            level = floor(level + 0.5);
+            level = RefFloor(level + 0.5);
         }
         double finer[3], coarser[3];
-        Bilinear(texture, (uint32_t)floor(level), u, v, finer);
-        Bilinear(texture, (uint32_t)ceil(level), u, v, coarser);
+        Bilinear(texture, (uint32_t)RefFloor(level), u, v, finer);
+        Bilinear(texture, (uint32_t)RefCeil(level), u, v, coarser);
         for (uint32_t k = 0; k < 3u; ++k) {
-            low[k] = high[k] = finer[k] + (coarser[k] - finer[k]) * (level - floor(level));
+            low[k] = high[k] = finer[k] + (coarser[k] - finer[k]) * (level - RefFloor(level));
         }
         return;
     }
@@ -1775,12 +1776,12 @@ static void ShadeTexture(const Scene *scene, const Triangle *t, double x, double
         low[k] = 255.0;
         high[k] = 0.0;
     }
-    for (double level = from;; level = floor(level) + 1.0 < to ? floor(level) + 1.0 : to) {
+    for (double level = from;; level = RefFloor(level) + 1.0 < to ? RefFloor(level) + 1.0 : to) {
         double finer[3], coarser[3];
-        TexelAt(texture, (uint32_t)floor(level), 0, 0, finer);
-        TexelAt(texture, (uint32_t)ceil(level), 0, 0, coarser);
+        TexelAt(texture, (uint32_t)RefFloor(level), 0, 0, finer);
+        TexelAt(texture, (uint32_t)RefCeil(level), 0, 0, coarser);
         for (uint32_t k = 0; k < 3u; ++k) {
-            const double value = finer[k] + (coarser[k] - finer[k]) * (level - floor(level));
+            const double value = finer[k] + (coarser[k] - finer[k]) * (level - RefFloor(level));
             low[k] = value < low[k] ? value : low[k];
             high[k] = value > high[k] ? value : high[k];
         }
@@ -1838,7 +1839,7 @@ static void ShadeScreen(const Scene *scene, const Triangle *t, double x, double 
         }
         const double u = (t->u_plane[0] * x + t->u_plane[1] * y + t->u_plane[2]) / w;
         const double v = (t->v_plane[0] * x + t->v_plane[1] * y + t->v_plane[2]) / w;
-        ScreenTexel(scene, t, (int64_t)floor(u * side), (int64_t)floor(v * side), texel);
+        ScreenTexel(scene, t, (int64_t)RefFloor(u * side), (int64_t)RefFloor(v * side), texel);
         for (uint32_t k = 0; k < 3u; ++k) {
             low[k] = high[k] = (double)texel[k];
         }
@@ -1846,8 +1847,8 @@ static void ShadeScreen(const Scene *scene, const Triangle *t, double x, double 
     }
     double least[2] = { DBL_MAX, DBL_MAX }, most[2] = { -DBL_MAX, -DBL_MAX };
     for (uint32_t corner = 0; corner < 4u; ++corner) {
-        const double cx = floor(x) + (corner % 2u == 0u ? -WIMSY_EDGE_MARGIN : 1.0 + WIMSY_EDGE_MARGIN);
-        const double cy = floor(y) + (corner / 2u == 0u ? -WIMSY_EDGE_MARGIN : 1.0 + WIMSY_EDGE_MARGIN);
+        const double cx = RefFloor(x) + (corner % 2u == 0u ? -WIMSY_EDGE_MARGIN : 1.0 + WIMSY_EDGE_MARGIN);
+        const double cy = RefFloor(y) + (corner / 2u == 0u ? -WIMSY_EDGE_MARGIN : 1.0 + WIMSY_EDGE_MARGIN);
         const double w = t->w_plane[0] * cx + t->w_plane[1] * cy + t->w_plane[2];
         if (w <= 0.0) {
             return;
@@ -1859,8 +1860,8 @@ static void ShadeScreen(const Scene *scene, const Triangle *t, double x, double 
             most[k] = at[k] > most[k] ? at[k] : most[k];
         }
     }
-    const int64_t first[2] = { (int64_t)floor(least[0] - 0.0625), (int64_t)floor(least[1] - 0.0625) };
-    const int64_t last[2] = { (int64_t)floor(most[0] + 0.0625), (int64_t)floor(most[1] + 0.0625) };
+    const int64_t first[2] = { (int64_t)RefFloor(least[0] - 0.0625), (int64_t)RefFloor(least[1] - 0.0625) };
+    const int64_t last[2] = { (int64_t)RefFloor(most[0] + 0.0625), (int64_t)RefFloor(most[1] + 0.0625) };
     if (last[0] - first[0] >= 16 || last[1] - first[1] >= 16) {
         return;
     }
@@ -1934,8 +1935,8 @@ static void Shade(const Scene *scene, const Triangle *t, double x, double y, dou
 
 static void Widen(Sample *sample, const double low[3], const double high[3]) {
     for (uint32_t k = 0; k < 3u; ++k) {
-        const uint8_t least = (uint8_t)floor(low[k]);
-        const uint8_t most = (uint8_t)ceil(high[k]);
+        const uint8_t least = (uint8_t)RefFloor(low[k]);
+        const uint8_t most = (uint8_t)RefCeil(high[k]);
         if (!sample->any || least < sample->low[k]) {
             sample->low[k] = least;
         }
@@ -1952,8 +1953,8 @@ typedef struct {
 } Span;
 
 static bool SpanOf(const Triangle *t, double x0, double y0, Span *out) {
-    const double left = floor(t->left - x0), top = floor(t->top - y0);
-    const double right = floor(t->right - x0), bottom = floor(t->bottom - y0);
+    const double left = RefFloor(t->left - x0), top = RefFloor(t->top - y0);
+    const double right = RefFloor(t->right - x0), bottom = RefFloor(t->bottom - y0);
     if (right < 0.0 || bottom < 0.0 || left >= (double)TILE || top >= (double)TILE) {
         return false;
     }
@@ -2256,7 +2257,7 @@ static void PassDraw(const Scene *scene, const Triangle *t, uint32_t x0, uint32_
                 if (scene->machine.depth_bits != 0u) {
                     // A buffer of that many bits keeps the step under the depth.
                     const double steps = (double)((1u << scene->machine.depth_bits) - 1u);
-                    depth = (float)(floor((double)depth * steps) / steps);
+                    depth = (float)(RefFloor((double)depth * steps) / steps);
                 }
                 if (scene->machine.depth && depth >= at->depth) {
                     continue;
@@ -2265,7 +2266,7 @@ static void PassDraw(const Scene *scene, const Triangle *t, uint32_t x0, uint32_
                     double low[3], high[3];
                     Shade(scene, t, (double)(x0 + px) + 0.5, (double)(y0 + py) + 0.5, low, high);
                     for (uint32_t k = 0; k < 3u; ++k) {
-                        colour[k] = (uint8_t)floor((low[k] + high[k]) * 0.5 + 0.5);
+                        colour[k] = (uint8_t)RefFloor((low[k] + high[k]) * 0.5 + 0.5);
                     }
                     shaded = true;
                 }
@@ -2474,8 +2475,8 @@ static void SmokeOver(const Scene *scene, uint32_t x0, uint32_t y0) {
                             low = ends[e] < low ? ends[e] : low;
                             high = ends[e] > high ? ends[e] : high;
                         }
-                        low = floor(low) - 1.0;
-                        high = ceil(high) + 1.0;
+                        low = RefFloor(low) - 1.0;
+                        high = RefCeil(high) + 1.0;
                         if (!surely) {
                             low = (double)sample->low[k] < low ? (double)sample->low[k] : low;
                             high = (double)sample->high[k] > high ? (double)sample->high[k] : high;
