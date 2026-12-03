@@ -16,6 +16,7 @@
 #include "../raster.h"
 #include "../texref.h"
 #include "../report.h"
+#include "../roundref.h"
 #include "tests.h"
 
 // The suite that checks the expected answers, not the machine.
@@ -703,6 +704,56 @@ static void CheckTextureCoordinates(void) {
 }
 
 /// The float reference: its inputs, its own arithmetic, and the budgets it hands out.
+/// The references' own floor and ceil (roundref.h) against C's, written down from the standard
+/// (C11 7.12.9): each zero keeps its sign, a value between -1 and 0 has the ceiling -0, halves go
+/// down for floor and up for ceil whichever their sign, and what is past 2^51 in size, an
+/// infinity or a NaN comes back as C's own gives it.
+static void CheckExactRounding(void) {
+    static const struct {
+        double x, floor, ceil;
+    } VALUES[] = {
+        { 0.0, 0.0, 0.0 },
+        { -0.0, -0.0, -0.0 },
+        { 0.3, 0.0, 1.0 },
+        { -0.3, -1.0, -0.0 },
+        { 0.5, 0.0, 1.0 },
+        { -0.5, -1.0, -0.0 },
+        { 1.5, 1.0, 2.0 },
+        { -1.5, -2.0, -1.0 },
+        { 2.5, 2.0, 3.0 },
+        { -2.5, -3.0, -2.0 },
+        { 255.999, 255.0, 256.0 },
+        { 2251799813685247.5, 2251799813685247.0, 2251799813685248.0 },
+        { -2251799813685247.5, -2251799813685248.0, -2251799813685247.0 },
+        { 4503599627370495.5, 4503599627370495.0, 4503599627370496.0 },
+        { 4503599627370497.0, 4503599627370497.0, 4503599627370497.0 },
+        { 1e300, 1e300, 1e300 },
+        { -1e300, -1e300, -1e300 },
+        { 4.9406564584124654e-324, 0.0, 1.0 },
+        { -4.9406564584124654e-324, -1.0, -0.0 },
+        { INFINITY, INFINITY, INFINITY },
+        { -INFINITY, -INFINITY, -INFINITY },
+    };
+    uint32_t wrong = 0;
+    size_t first = 0;
+    for (size_t i = 0; i < sizeof(VALUES) / sizeof(VALUES[0]); ++i) {
+        const double got[2] = { RefFloor(VALUES[i].x), RefCeil(VALUES[i].x) };
+        const double want[2] = { VALUES[i].floor, VALUES[i].ceil };
+        if (memcmp(got, want, sizeof(got)) != 0 && wrong++ == 0u) {
+            first = i;
+        }
+    }
+    const double nan_in = NAN;
+    const bool nan_kept = isnan(RefFloor(nan_in)) && isnan(RefCeil(nan_in));
+    CHECK_TRUE(SUITE, "the references' own floor and ceil are C's, each zero's sign and NaN too",
+               CHECK_NONE, wrong == 0u && nan_kept,
+               "%u of %u values rounded otherwise, the first %.17g to %.17g and %.17g, expected "
+               "%.17g and %.17g; NaN kept %d",
+               (unsigned)wrong, (unsigned)(sizeof(VALUES) / sizeof(VALUES[0])), VALUES[first].x,
+               RefFloor(VALUES[first].x), RefCeil(VALUES[first].x), VALUES[first].floor,
+               VALUES[first].ceil, (int)nan_kept);
+}
+
 static void CheckFloatArithmetic(void) {
     // The processor's fused multiply and add has to really be fused, or the multiply and add
     // case compares against the wrong one of the two answers. These three numbers separate them:
@@ -2468,6 +2519,7 @@ void RunReference(void) {
     CheckTextureCoordinates();
     CheckCoherenceRules();
     CheckFloatArithmetic();
+    CheckExactRounding();
     CheckFloatEdges();
     CheckFormats();
     RunReferenceNet();
