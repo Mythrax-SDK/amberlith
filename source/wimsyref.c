@@ -1281,6 +1281,29 @@ void WimsyLoadBlock(uint32_t load, uint32_t bx, uint32_t by, uint8_t out[16]) {
 static const uint8_t PLAQUE_BOARD[4] = { 24, 28, 40, 255 };
 static const uint8_t PLAQUE_INK[4] = { 240, 236, 220, 255 };
 
+/// Each plaque's two lines, written once: a texel lookup reads them rather than formatting them.
+static char plaque_line[WIMSY_PLAQUES][2][24];
+static bool plaque_lines_made;
+
+static void MakePlaqueLines(void) {
+    for (uint32_t plaque = 0; plaque < WIMSY_PLAQUES; ++plaque) {
+        char(*const line)[24] = plaque_line[plaque];
+        if (plaque < WIMSY_COMPUTE_TEXTURES) {
+            snprintf(line[0], sizeof(line[0]), "COMPUTE %02u", (unsigned)plaque);
+            snprintf(line[1], sizeof(line[1]), "%u LEVELS", (unsigned)WIMSY_COMPUTE_LEVELS);
+        } else if (plaque < WIMSY_COMPUTE_TEXTURES + WIMSY_CHAINS) {
+            snprintf(line[0], sizeof(line[0]), "CHAIN %02u",
+                     (unsigned)(plaque - WIMSY_COMPUTE_TEXTURES));
+            snprintf(line[1], sizeof(line[1]), "%u PASSES", (unsigned)WIMSY_CHAIN_STEPS);
+        } else {
+            snprintf(line[0], sizeof(line[0]), "LOAD %u",
+                     (unsigned)(plaque - WIMSY_COMPUTE_TEXTURES - WIMSY_CHAINS));
+            snprintf(line[1], sizeof(line[1]), "ASTC 8X8");
+        }
+    }
+    plaque_lines_made = true;
+}
+
 void WimsyPlaqueTexel(uint32_t x, uint32_t y, uint8_t out[4]) {
     memcpy(out, PLAQUE_BOARD, 4u);
     const uint32_t plaque = y / WIMSY_PLAQUE_HEIGHT * (WIMSY_PLAQUES_SIDE / WIMSY_PLAQUE_WIDTH) +
@@ -1288,20 +1311,11 @@ void WimsyPlaqueTexel(uint32_t x, uint32_t y, uint8_t out[4]) {
     if (x >= WIMSY_PLAQUES_SIDE || plaque >= WIMSY_PLAQUES) {
         return;
     }
-    char line[2][24] = { "", "" };
-    if (plaque < WIMSY_COMPUTE_TEXTURES) {
-        snprintf(line[0], sizeof(line[0]), "COMPUTE %02u", (unsigned)plaque);
-        snprintf(line[1], sizeof(line[1]), "%u LEVELS", (unsigned)WIMSY_COMPUTE_LEVELS);
-    } else if (plaque < WIMSY_COMPUTE_TEXTURES + WIMSY_CHAINS) {
-        snprintf(line[0], sizeof(line[0]), "CHAIN %02u", (unsigned)(plaque - WIMSY_COMPUTE_TEXTURES));
-        snprintf(line[1], sizeof(line[1]), "%u PASSES", (unsigned)WIMSY_CHAIN_STEPS);
-    } else {
-        snprintf(line[0], sizeof(line[0]), "LOAD %u",
-                 (unsigned)(plaque - WIMSY_COMPUTE_TEXTURES - WIMSY_CHAINS));
-        snprintf(line[1], sizeof(line[1]), "ASTC 8X8");
+    if (!plaque_lines_made) {
+        MakePlaqueLines();
     }
     const uint32_t column = x % WIMSY_PLAQUE_WIDTH / FONTVGA_WIDTH;
-    const char *const text = line[y % WIMSY_PLAQUE_HEIGHT / FONTVGA_HEIGHT];
+    const char *const text = plaque_line[plaque][y % WIMSY_PLAQUE_HEIGHT / FONTVGA_HEIGHT];
     if (column >= strlen(text)) {
         return;
     }
@@ -1429,6 +1443,14 @@ static WimsyPuff scene_puffs[WIMSY_PUFFS_MAX];
 static Corner puff_middle[WIMSY_PUFFS_MAX];
 static double puff_reach[WIMSY_PUFFS_MAX][2];
 static uint8_t blade_tiles[WIMSY_BLADES_MAX][4];
+// The blades that reach a row of tiles, in their order, for the scene that made them: a tile looks
+// at its row's alone, not at the whole field, and the tiles go row by row.
+static uint32_t blade_row[WIMSY_BLADES_MAX];
+static uint32_t blade_row_count;
+static uint32_t blade_row_down = UINT32_MAX;
+static uint32_t blade_row_scene;
+// How many scenes have been made, each one's number its own (Scene.made).
+static uint32_t scenes_made;
 static uint8_t sprite_texels[WIMSY_SPRITE_BYTES];
 static bool sprite_made;
 static GameWorld sprite_world;
@@ -1443,6 +1465,8 @@ typedef struct {
     uint32_t draws;
     /// The grass: how many blades, the wind they stand in, and the matrix they are seen through.
     uint32_t blades;
+    /// Which scene this is (scenes_made), for what is kept of it between tiles (blade_row).
+    uint32_t made;
     float wind;
     float view[16];
     uint32_t puffs;
@@ -1460,6 +1484,10 @@ typedef struct {
     /// Where each sample is inside a pixel, by the pixel's place in the 2 by 2 grid the sample
     /// locations are programmed over: the standard ones for four samples, the centre for one.
     double place[2][2][SAMPLES_MAX][2];
+    /// The machine's nudge in pixels, its 128ths as a double.
+    double nudge;
+    /// The shift that divides by sample_count, one or four: what the samples' mean takes.
+    uint32_t sample_shift;
 } Scene;
 
 static void SamplePlaces(Scene *scene) {
@@ -1476,11 +1504,11 @@ static void SamplePlaces(Scene *scene) {
     }
 }
 
-/// Where sample @p s of the pixel at (@p px, @p py) is inside it.
+/// Where sample @p s of the pixel at (@p px, @p py) is inside it: a machine's place moved by its
+/// nudge, which SceneOf works out once, the judge's as it is.
 static void SamplePlace(const Scene *scene, uint32_t px, uint32_t py, uint32_t s, double *x,
                         double *y) {
-    *x = scene->place[py & 1u][px & 1u][s][0] +
-         (scene->judging ? 0.0 : (double)scene->machine.nudge / 128.0);
+    *x = scene->place[py & 1u][px & 1u][s][0] + (scene->judging ? 0.0 : scene->nudge);
     *y = scene->place[py & 1u][px & 1u][s][1];
 }
 
@@ -1498,19 +1526,40 @@ static bool Behind(const Corner *corner) {
     return corner->clip[2] < 0.0;
 }
 
+/// The model's vertices and normals as the vertex buffer's floats give them, every instance's the
+/// same: worked out once, not for every tile each instance is held for.
+static double mesh_place[WIMSY_MESH_VERTICES][3];
+static double mesh_normal[WIMSY_MESH_VERTICES][3];
+static bool mesh_made;
+
+static void MakeMesh(void) {
+    for (uint32_t v = 0; v < WIMSY_MESH_VERTICES; ++v) {
+        const WimsyMeshVertex *const vertex = &WIMSY_MESH_VERTEX[v];
+        mesh_place[v][0] = (double)((float)vertex->x / (float)WIMSY_MESH_SCALE);
+        mesh_place[v][1] = (double)((float)vertex->y / (float)WIMSY_MESH_SCALE);
+        mesh_place[v][2] = (double)((float)vertex->z / (float)WIMSY_MESH_SCALE);
+        mesh_normal[v][0] = (double)((float)vertex->nx / 127.0f);
+        mesh_normal[v][1] = (double)((float)vertex->ny / 127.0f);
+        mesh_normal[v][2] = (double)((float)vertex->nz / 127.0f);
+    }
+    mesh_made = true;
+}
+
 /// Turns instance @p index's model into the target.
 static void HoldInstance(Scene *scene, uint32_t index) {
     const WimsyInstance *const instance = &scene_instance[index];
     const float *const m = instance->to_clip;
     scene->left = scene->top = DBL_MAX;
     scene->right = scene->bottom = -DBL_MAX;
+    if (!mesh_made) {
+        MakeMesh();
+    }
     uint32_t behind = 0;
     for (uint32_t v = 0; v < WIMSY_MESH_VERTICES; ++v) {
-        const WimsyMeshVertex *const vertex = &WIMSY_MESH_VERTEX[v];
         // The floats the vertex buffer holds, through the matrix the uniform buffer holds.
-        const double x = (double)((float)vertex->x / (float)WIMSY_MESH_SCALE);
-        const double y = (double)((float)vertex->y / (float)WIMSY_MESH_SCALE);
-        const double z = (double)((float)vertex->z / (float)WIMSY_MESH_SCALE);
+        const double x = mesh_place[v][0];
+        const double y = mesh_place[v][1];
+        const double z = mesh_place[v][2];
         const double cx = (double)m[0] * x + (double)m[4] * y + (double)m[8] * z + (double)m[12];
         const double cy = (double)m[1] * x + (double)m[5] * y + (double)m[9] * z + (double)m[13];
         const double cz = (double)m[2] * x + (double)m[6] * y + (double)m[10] * z + (double)m[14];
@@ -1522,9 +1571,7 @@ static void HoldInstance(Scene *scene, uint32_t index) {
         corner->clip[3] = cw;
         Divide(corner);
         behind += Behind(corner) ? 1u : 0u;
-        const double n[3] = { (double)((float)vertex->nx / 127.0f),
-                              (double)((float)vertex->ny / 127.0f),
-                              (double)((float)vertex->nz / 127.0f) };
+        const double *const n = mesh_normal[v];
         for (uint32_t row = 0; row < 3u; ++row) {
             corner->normal[row] = (double)instance->turn[row][0] * n[0] +
                                   (double)instance->turn[row][1] * n[1] +
@@ -1629,27 +1676,34 @@ static bool SetUp(const Scene *scene, const Corner *const v[3], const double col
     return true;
 }
 
-/// The texel of @p texture's level @p level at (@p x, @p y), which wrap around its sides.
+/// The texel of @p texture's level @p level at (@p x, @p y), which wrap around its sides. Every
+/// side is a power of two, so the wrap is a mask; a side that is not takes the remainder. ucas
+/// proves wrapold(x: i64) = ((x % S) + S) % S and wrapnew(x: i64) = i64(u64(x) & (S - 1)) equal
+/// for every x by SAT (equiv wrapold wrapnew), for each side S from 1 to 8192.
 static void TexelAt(WimsyTexture texture, uint32_t level, int64_t x, int64_t y, double out[3]) {
     const int64_t side = (int64_t)(WimsyTextureSide(texture) >> level);
     const int64_t size = side > 0 ? side : 1;
+    const bool power = (size & (size - 1)) == 0;
+    const uint64_t mask = (uint64_t)size - 1u;
+    const uint32_t wx = power ? (uint32_t)((uint64_t)x & mask) : (uint32_t)(((x % size) + size) % size);
+    const uint32_t wy = power ? (uint32_t)((uint64_t)y & mask) : (uint32_t)(((y % size) + size) % size);
     uint8_t texel[4];
-    WimsyTexel(texture, level, (uint32_t)(((x % size) + size) % size),
-               (uint32_t)(((y % size) + size) % size), texel);
-    out[0] = (double)texel[0];
-    out[1] = (double)texel[1];
-    out[2] = (double)texel[2];
+    WimsyTexel(texture, level, wx, wy, texel);
+    out[0] = RefCodeDouble(texel[0]);
+    out[1] = RefCodeDouble(texel[1]);
+    out[2] = RefCodeDouble(texel[2]);
 }
 
 /// What a lookup of level @p level at (@p u, @p v) gives, the four texels around it weighed.
 static void Bilinear(WimsyTexture texture, uint32_t level, double u, double v, double out[3]) {
     const double side = (double)(WimsyTextureSide(texture) >> level);
     const double x = u * (side > 1.0 ? side : 1.0) - 0.5, y = v * (side > 1.0 ? side : 1.0) - 0.5;
-    const double fx = x - RefFloor(x), fy = y - RefFloor(y);
+    const double below_x = RefFloor(x), below_y = RefFloor(y);
+    const double fx = x - below_x, fy = y - below_y;
+    const int64_t tx = (int64_t)below_x, ty = (int64_t)below_y;
     double texel[4][3];
     for (uint32_t i = 0; i < 4u; ++i) {
-        TexelAt(texture, level, (int64_t)RefFloor(x) + (int64_t)(i & 1u),
-                (int64_t)RefFloor(y) + (int64_t)(i >> 1), texel[i]);
+        TexelAt(texture, level, tx + (int64_t)(i & 1u), ty + (int64_t)(i >> 1), texel[i]);
     }
     for (uint32_t k = 0; k < 3u; ++k) {
         const double top = texel[0][k] + (texel[1][k] - texel[0][k]) * fx;
@@ -1673,9 +1727,12 @@ static void TexelRange(WimsyTexture texture, double u, double v, double least, d
         const double side = (double)(WimsyTextureSide(texture) >> level);
         const double x = u * (side > 1.0 ? side : 1.0) - 0.5, y = v * (side > 1.0 ? side : 1.0) - 0.5;
         // A sixteenth of a texel either way, for where a machine's own arithmetic puts the lookup.
-        for (int64_t ty = (int64_t)RefFloor(y - 0.0625); ty <= (int64_t)RefFloor(y + 0.0625) + 1; ++ty) {
-            for (int64_t tx = (int64_t)RefFloor(x - 0.0625); tx <= (int64_t)RefFloor(x + 0.0625) + 1;
-                 ++tx) {
+        const int64_t first_x = (int64_t)RefFloor(x - 0.0625);
+        const int64_t last_x = (int64_t)RefFloor(x + 0.0625) + 1;
+        const int64_t first_y = (int64_t)RefFloor(y - 0.0625);
+        const int64_t last_y = (int64_t)RefFloor(y + 0.0625) + 1;
+        for (int64_t ty = first_y; ty <= last_y; ++ty) {
+            for (int64_t tx = first_x; tx <= last_x; ++tx) {
                 double texel[3];
                 TexelAt(texture, level, tx, ty, texel);
                 for (uint32_t k = 0; k < 3u; ++k) {
@@ -1846,9 +1903,10 @@ static void ShadeScreen(const Scene *scene, const Triangle *t, double x, double 
         return;
     }
     double least[2] = { DBL_MAX, DBL_MAX }, most[2] = { -DBL_MAX, -DBL_MAX };
+    const double pixel_x = RefFloor(x), pixel_y = RefFloor(y);
     for (uint32_t corner = 0; corner < 4u; ++corner) {
-        const double cx = RefFloor(x) + (corner % 2u == 0u ? -WIMSY_EDGE_MARGIN : 1.0 + WIMSY_EDGE_MARGIN);
-        const double cy = RefFloor(y) + (corner / 2u == 0u ? -WIMSY_EDGE_MARGIN : 1.0 + WIMSY_EDGE_MARGIN);
+        const double cx = pixel_x + (corner % 2u == 0u ? -WIMSY_EDGE_MARGIN : 1.0 + WIMSY_EDGE_MARGIN);
+        const double cy = pixel_y + (corner / 2u == 0u ? -WIMSY_EDGE_MARGIN : 1.0 + WIMSY_EDGE_MARGIN);
         const double w = t->w_plane[0] * cx + t->w_plane[1] * cy + t->w_plane[2];
         if (w <= 0.0) {
             return;
@@ -1933,18 +1991,27 @@ static void Shade(const Scene *scene, const Triangle *t, double x, double y, dou
     }
 }
 
-static void Widen(Sample *sample, const double low[3], const double high[3]) {
+/// Widens a sample's range to take in @p least to @p most, in codes.
+static void WidenCodes(Sample *sample, const uint8_t least[3], const uint8_t most[3]) {
     for (uint32_t k = 0; k < 3u; ++k) {
-        const uint8_t least = (uint8_t)RefFloor(low[k]);
-        const uint8_t most = (uint8_t)RefCeil(high[k]);
-        if (!sample->any || least < sample->low[k]) {
-            sample->low[k] = least;
+        if (!sample->any || least[k] < sample->low[k]) {
+            sample->low[k] = least[k];
         }
-        if (!sample->any || most > sample->high[k]) {
-            sample->high[k] = most;
+        if (!sample->any || most[k] > sample->high[k]) {
+            sample->high[k] = most[k];
         }
     }
     sample->any = true;
+}
+
+/// Widens a sample's range to take in @p low to @p high, the codes below and above them.
+static void Widen(Sample *sample, const double low[3], const double high[3]) {
+    uint8_t least[3], most[3];
+    for (uint32_t k = 0; k < 3u; ++k) {
+        least[k] = RefFloorCode(low[k]);
+        most[k] = RefCeilCode(high[k]);
+    }
+    WidenCodes(sample, least, most);
 }
 
 /// The pixels of the tile at (@p x0, @p y0) a triangle's rectangle reaches.
@@ -2041,6 +2108,18 @@ static void Emit(const Scene *scene, const Corner *const v[3], const double colo
                  WimsyMaterial material, uint32_t surface, const WimsyWorldDraw *draw, uint32_t x0,
                  uint32_t y0, EachTriangle each) {
     static Triangle triangle;
+    // A triangle the near distance does not cut is its own three corners, which its piece reads
+    // where they are rather than from copies.
+    if (!Behind(v[0]) && !Behind(v[1]) && !Behind(v[2])) {
+        if (SetUp(scene, v, colour, material, (double)x0, (double)y0, &triangle)) {
+            triangle.surface = surface;
+            triangle.screen = draw != NULL ? draw->screen : WIMSY_SCREEN_COMPUTE;
+            triangle.index = draw != NULL ? draw->index : 0u;
+            triangle.mip = draw != NULL ? draw->mip : 0u;
+            each(scene, &triangle, x0, y0);
+        }
+        return;
+    }
     Corner kept[4];
     uint32_t count = 0;
     for (uint32_t k = 0; k < 3u; ++k) {
@@ -2107,9 +2186,20 @@ static void OverTile(Scene *scene, uint32_t x0, uint32_t y0, EachTriangle each) 
         return;
     }
     const uint32_t across = x0 / TILE, down = y0 / TILE;
-    for (uint32_t b = 0; b < scene->blades; ++b) {
+    if (blade_row_scene != scene->made || blade_row_down != down) {
+        blade_row_count = 0;
+        for (uint32_t b = 0; b < scene->blades; ++b) {
+            if (down >= blade_tiles[b][1] && down <= blade_tiles[b][3]) {
+                blade_row[blade_row_count++] = b;
+            }
+        }
+        blade_row_scene = scene->made;
+        blade_row_down = down;
+    }
+    for (uint32_t on = 0; on < blade_row_count; ++on) {
+        const uint32_t b = blade_row[on];
         const uint8_t *const tiles = blade_tiles[b];
-        if (across < tiles[0] || across > tiles[2] || down < tiles[1] || down > tiles[3]) {
+        if (across < tiles[0] || across > tiles[2]) {
             continue;
         }
         Corner corner[3];
@@ -2144,9 +2234,13 @@ static void PassNearest(const Scene *scene, const Triangle *t, uint32_t x0, uint
     if (!t->front || !SpanOf(t, (double)x0, (double)y0, &span)) {
         return;
     }
+    // The pixel's place as doubles, counted rather than converted from its integer at each pixel,
+    // which the PPU does through memory: the same whole numbers.
     for (uint32_t py = span.top; py <= span.bottom; ++py) {
-        for (uint32_t px = span.left; px <= span.right; ++px) {
-            if (PixelOutside(t, (double)(x0 + px), (double)(y0 + py))) {
+        const double fy = (double)(y0 + py);
+        double fx = (double)(x0 + span.left);
+        for (uint32_t px = span.left; px <= span.right; ++px, fx += 1.0) {
+            if (PixelOutside(t, fx, fy)) {
                 continue;
             }
             for (uint32_t s = 0; s < scene->sample_count; ++s) {
@@ -2158,8 +2252,8 @@ static void PassNearest(const Scene *scene, const Triangle *t, uint32_t x0, uint
                     sample->surface = t->surface;
                 }
                 for (uint32_t place = 0; place < PLACES; ++place) {
-                    const double x = (double)(x0 + px) + sx + PLACE[place][0] * WIMSY_EDGE_MARGIN;
-                    const double y = (double)(y0 + py) + sy + PLACE[place][1] * WIMSY_EDGE_MARGIN;
+                    const double x = fx + sx + PLACE[place][0] * WIMSY_EDGE_MARGIN;
+                    const double y = fy + sy + PLACE[place][1] * WIMSY_EDGE_MARGIN;
                     if (t->a[0] * x + t->b[0] * y + t->c[0] < 0.0 ||
                         t->a[1] * x + t->b[1] * y + t->c[1] < 0.0 ||
                         t->a[2] * x + t->b[2] * y + t->c[2] < 0.0) {
@@ -2185,9 +2279,13 @@ static void PassRange(const Scene *scene, const Triangle *t, uint32_t x0, uint32
     if (!t->maybe || !SpanOf(t, (double)x0, (double)y0, &span)) {
         return;
     }
+    // The pixel's place as doubles, counted rather than converted from its integer at each pixel,
+    // which the PPU does through memory: the same whole numbers.
     for (uint32_t py = span.top; py <= span.bottom; ++py) {
-        for (uint32_t px = span.left; px <= span.right; ++px) {
-            if (PixelOutside(t, (double)(x0 + px), (double)(y0 + py))) {
+        const double fy = (double)(y0 + py);
+        double fx = (double)(x0 + span.left);
+        for (uint32_t px = span.left; px <= span.right; ++px, fx += 1.0) {
+            if (PixelOutside(t, fx, fy)) {
                 continue;
             }
             bool centre_shaded = false;
@@ -2195,8 +2293,8 @@ static void PassRange(const Scene *scene, const Triangle *t, uint32_t x0, uint32
             for (uint32_t s = 0; s < scene->sample_count; ++s) {
                 double sx, sy;
                 SamplePlace(scene, x0 + px, y0 + py, s, &sx, &sy);
-                const double x = (double)(x0 + px) + sx;
-                const double y = (double)(y0 + py) + sy;
+                const double x = fx + sx;
+                const double y = fy + sy;
                 if (x < t->left || x > t->right || y < t->top || y > t->bottom ||
                     t->a[0] * x + t->b[0] * y + t->c[0] + t->reach[0] < 0.0 ||
                     t->a[1] * x + t->b[1] * y + t->c[1] + t->reach[1] < 0.0 ||
@@ -2212,7 +2310,7 @@ static void PassRange(const Scene *scene, const Triangle *t, uint32_t x0, uint32
                 // A machine shades a pixel once, at its centre or wherever in the pixel it
                 // likes when it multisamples: the range runs from one to the other.
                 if (!centre_shaded) {
-                    Shade(scene, t, (double)(x0 + px) + 0.5, (double)(y0 + py) + 0.5, centre_low,
+                    Shade(scene, t, fx + 0.5, fy + 0.5, centre_low,
                           centre_high);
                     centre_shaded = true;
                 }
@@ -2235,9 +2333,13 @@ static void PassDraw(const Scene *scene, const Triangle *t, uint32_t x0, uint32_
     if (!t->drawn || !SpanOf(t, (double)x0, (double)y0, &span)) {
         return;
     }
+    // The pixel's place as doubles, counted rather than converted from its integer at each pixel,
+    // which the PPU does through memory: the same whole numbers.
     for (uint32_t py = span.top; py <= span.bottom; ++py) {
-        for (uint32_t px = span.left; px <= span.right; ++px) {
-            if (PixelOutside(t, (double)(x0 + px), (double)(y0 + py))) {
+        const double fy = (double)(y0 + py);
+        double fx = (double)(x0 + span.left);
+        for (uint32_t px = span.left; px <= span.right; ++px, fx += 1.0) {
+            if (PixelOutside(t, fx, fy)) {
                 continue;
             }
             bool shaded = false;
@@ -2245,8 +2347,8 @@ static void PassDraw(const Scene *scene, const Triangle *t, uint32_t x0, uint32_
             for (uint32_t s = 0; s < scene->sample_count; ++s) {
                 double sx, sy;
                 SamplePlace(scene, x0 + px, y0 + py, s, &sx, &sy);
-                const double x = (double)(x0 + px) + sx;
-                const double y = (double)(y0 + py) + sy;
+                const double x = fx + sx;
+                const double y = fy + sy;
                 if (t->a[0] * x + t->b[0] * y + t->c[0] < 0.0 ||
                     t->a[1] * x + t->b[1] * y + t->c[1] < 0.0 ||
                     t->a[2] * x + t->b[2] * y + t->c[2] < 0.0) {
@@ -2264,7 +2366,7 @@ static void PassDraw(const Scene *scene, const Triangle *t, uint32_t x0, uint32_
                 }
                 if (!shaded) {
                     double low[3], high[3];
-                    Shade(scene, t, (double)(x0 + px) + 0.5, (double)(y0 + py) + 0.5, low, high);
+                    Shade(scene, t, fx + 0.5, fy + 0.5, low, high);
                     for (uint32_t k = 0; k < 3u; ++k) {
                         colour[k] = (uint8_t)RefFloor((low[k] + high[k]) * 0.5 + 0.5);
                     }
@@ -2284,7 +2386,9 @@ static void SceneOf(Scene *scene, uint32_t level, uint32_t frame, uint32_t frame
     scene->level = level;
     scene->machine = *machine;
     scene->sample_count = machine->samples == 4u ? 4u : 1u;
+    scene->sample_shift = scene->sample_count == 4u ? 2u : 0u;
     scene->held = UINT32_MAX;
+    scene->nudge = (double)machine->nudge / 128.0;
     SamplePlaces(scene);
     const uint32_t shown = frame >= machine->frames_late ? frame - machine->frames_late : 0u;
     scene->shown = shown;
@@ -2341,6 +2445,7 @@ static void SceneOf(Scene *scene, uint32_t level, uint32_t frame, uint32_t frame
                                 : 0.0;
     }
     scene->blades = WimsyBladesOf(0u, WimsyBladeCount(WimsyGrassOf(level)), scene_blades);
+    scene->made = ++scenes_made;
     scene->wind = WimsyWindOf(machine->wind ? shown : 0u);
     for (uint32_t b = 0; b < scene->blades; ++b) {
         // The tiles a blade's corners span, a pixel to spare each way; first past last for a
@@ -2405,8 +2510,9 @@ static void SmokeOver(const Scene *scene, uint32_t x0, uint32_t y0) {
             if (top + 1.0 < middle_y - reach_y - 1.0 || top > middle_y + reach_y + 1.0) {
                 continue;
             }
+            double left = (double)x0 - 1.0;
             for (uint32_t px = 0; px < TILE; ++px) {
-                const double left = (double)(x0 + px);
+                left += 1.0;
                 if (left + 1.0 < middle_x - reach_x - 1.0 || left > middle_x + reach_x + 1.0) {
                     continue;
                 }
@@ -2497,24 +2603,31 @@ static void TileRanges(Scene *scene, uint32_t x0, uint32_t y0) {
         memcpy(tile_high, tile_low, sizeof(tile_high));
         return;
     }
-    for (uint32_t i = 0; i < TILE * TILE * SAMPLES_MAX; ++i) {
-        Sample *const sample = &samples[i];
-        for (uint32_t place = 0; place < PLACES; ++place) {
-            sample->nearest[place] = FLT_MAX;
+    // The samples a pixel has: past sample_count, nothing reads one.
+    for (uint32_t p = 0; p < TILE * TILE; ++p) {
+        for (uint32_t s = 0; s < scene->sample_count; ++s) {
+            Sample *const sample = &samples[p * SAMPLES_MAX + s];
+            for (uint32_t place = 0; place < PLACES; ++place) {
+                sample->nearest[place] = FLT_MAX;
+            }
+            sample->surface = SURFACE_NONE;
+            sample->cover = FLT_MAX;
+            sample->least = FLT_MAX;
+            sample->any = false;
         }
-        sample->surface = SURFACE_NONE;
-        sample->cover = FLT_MAX;
-        sample->least = FLT_MAX;
-        sample->any = false;
     }
     OverTile(scene, x0, y0, PassNearest);
-    const double clear[3] = { (double)WIMSY_CLEAR[0], (double)WIMSY_CLEAR[1],
-                              (double)WIMSY_CLEAR[2] };
-    for (uint32_t i = 0; i < TILE * TILE * SAMPLES_MAX; ++i) {
-        Sample *const sample = &samples[i];
-        SurfaceDone(sample);
-        if (sample->cover == FLT_MAX) {
-            Widen(sample, clear, clear);
+    for (uint32_t p = 0; p < TILE * TILE; ++p) {
+        for (uint32_t s = 0; s < scene->sample_count; ++s) {
+            Sample *const sample = &samples[p * SAMPLES_MAX + s];
+            // One no triangle reached holds no fragment: its surface's end changes nothing
+            if (sample->surface != SURFACE_NONE) {
+                SurfaceDone(sample);
+            }
+            if (sample->cover == FLT_MAX) {
+                // The clear colour's codes are whole: their floor and ceiling are themselves.
+                WidenCodes(sample, WIMSY_CLEAR, WIMSY_CLEAR);
+            }
         }
     }
     OverTile(scene, x0, y0, PassRange);
@@ -2526,8 +2639,11 @@ static void TileRanges(Scene *scene, uint32_t x0, uint32_t y0) {
                 low += samples[p * SAMPLES_MAX + s].low[k];
                 high += samples[p * SAMPLES_MAX + s].high[k];
             }
-            low /= scene->sample_count;
-            high = (high + scene->sample_count - 1u) / scene->sample_count;
+            // The mean, down for the low end and up for the high one: a shift, sample_count being
+            // one or four. ucas proves x / 4 and x >> 2 equal for every x: u32 by SAT, and
+            // (x + 3) / 4 and (x + 3) >> 2 for every x: u32 in 0..1020 (four bytes) exhaustively.
+            low >>= scene->sample_shift;
+            high = (high + scene->sample_count - 1u) >> scene->sample_shift;
             tile_low[p][k] = (uint8_t)(low > WIMSY_CHANNEL_MARGIN ? low - WIMSY_CHANNEL_MARGIN : 0u);
             tile_high[p][k] =
                 (uint8_t)(high + WIMSY_CHANNEL_MARGIN < 255u ? high + WIMSY_CHANNEL_MARGIN : 255u);
@@ -2553,9 +2669,14 @@ void WimsyRender(uint32_t level, uint32_t frame, uint32_t frames, const WimsyMac
                 SpritesInto(frame_sprites, WIMSY_SPRITES, sprite_texels, (int32_t)x0, (int32_t)y0,
                             TILE, TILE, &tile_low[0][0], TILE);
             } else {
-                for (uint32_t i = 0; i < TILE * TILE * SAMPLES_MAX; ++i) {
-                    drawn[i].depth = FLT_MAX;
-                    memcpy(drawn[i].colour, WIMSY_CLEAR, 3u);
+                for (uint32_t p = 0; p < TILE * TILE; ++p) {
+                    for (uint32_t s = 0; s < scene.sample_count; ++s) {
+                        Drawn *const at = &drawn[p * SAMPLES_MAX + s];
+                        at->depth = FLT_MAX;
+                        at->colour[0] = WIMSY_CLEAR[0];
+                        at->colour[1] = WIMSY_CLEAR[1];
+                        at->colour[2] = WIMSY_CLEAR[2];
+                    }
                 }
                 OverTile(&scene, x0, y0, PassDraw);
                 SmokeOver(&scene, x0, y0);
@@ -2565,8 +2686,9 @@ void WimsyRender(uint32_t level, uint32_t frame, uint32_t frames, const WimsyMac
                         for (uint32_t s = 0; s < scene.sample_count; ++s) {
                             sum += drawn[p * SAMPLES_MAX + s].colour[k];
                         }
+                        // ucas: (x + 2) / 4 and (x + 2) >> 2 equal for every x: u32 in 0..1020.
                         tile_low[p][k] =
-                            (uint8_t)((sum + scene.sample_count / 2u) / scene.sample_count);
+                            (uint8_t)((sum + scene.sample_count / 2u) >> scene.sample_shift);
                     }
                     tile_low[p][3] = WIMSY_CLEAR[3];
                 }
