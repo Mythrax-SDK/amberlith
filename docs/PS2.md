@@ -1,0 +1,69 @@
+# On the PS2
+
+## Index
+
+* [The ELF](#the-elf)
+  * [Build it](#build-it)
+  * [Run it](#run-it)
+  * [What it runs](#what-it-runs)
+  * [Its floats](#its-floats)
+* [Where it leaves its report](#where-it-leaves-its-report)
+
+## The ELF
+
+`ps2/` is Amberlith's PS2 frontend ([Frontends](Frontends.md)): one ELF for the Emotion Engine that holds the engine
+and the libc family's cases, the same C the NRO runs (`source/portable.txt`). Every machine that runs it writes the
+same report, so a case that passes on the console and fails in an emulator names something the emulator does
+differently.
+
+### Build it
+
+```sh
+export PS2DEV=/usr/local/ps2dev PS2SDK=$PS2DEV/ps2sdk   # where ps2dev's release is unpacked
+make -f ps2.mk                                          # build-ps2/amberlith.elf and build-ps2/AMBERLITH.ELF
+```
+
+It needs ps2dev's release `v2.0.0`, the one the CI installs, held to its hash: GCC 15.2.0 for the EE
+(`mips64r5900el-ps2-elf`), newlib 4.6.0 and ps2sdk. C only, in C23 with GNU's `asm` (`-std=gnu23 -Wall -Wextra
+-Werror`) for ps2sdk's headers, taken as the system's (`-isystem`); this program's own code holds to
+[Code style](CodeStyle.md) all the same. The code goes without a small-data section (`-G0`), as ps2sdk's link script
+wants, each function and object in a section of its own, so the link keeps only what the PS2's steps reach.
+`AMBERLITH.ELF` is the same program without its symbols, the one a launcher starts.
+
+The build names itself from `VERSION` and git as the NRO's does ([Versions](Versions.md)), so a report's folder is the
+commit's.
+
+### Run it
+
+- On a console: from a launcher such as uLaunchELF, with a memory card in slot 1 for the report.
+- In xspe's PS2 machine: `kit --headless --deterministic build-ps2/AMBERLITH.ELF > out.txt`, then
+  `python3 tools/ps2-report.py out.txt -o report.jsonl`.
+
+No screens to choose from: the screen names each step as it starts (ps2sdk's debug screen), and a run leaves once its
+report is closed, whatever the mode file says, as the DS's does.
+
+### What it runs
+
+The judge first, always, with the references of the suites the PS2 runs, the libc family's; then libc, the C library
+alone (ps2sdk's newlib), and system, its threads and clock ([libc](families/Libc.md)). No socket suite yet: the
+network adapter's modules are not brought up. The PS2's own suites (the vector units, the GS) come after these as they
+are written.
+
+The main thread's stack is the 128 KiB ps2sdk's link script gives it, and the judge's journal checks keep up to
+296 KiB in one frame (`t_journal.c`'s `CheckReading`), so `main` runs the engine on a thread with a 1 MiB stack.
+
+### Its floats
+
+The EE's floating-point unit is single precision and not IEEE 754's: no denormals, no infinities or NaNs, and its
+results rounded toward zero. GCC uses it for `float` and does `double` in software. A case whose expected value comes
+from IEEE arithmetic can fail on the console for that alone; what the console gives is the reference an emulator is
+held to.
+
+## Where it leaves its report
+
+`mc0:/AMBERLITH/` on the memory card in slot 1, laid out as `sdmc:/amberlith/` is on the Switch
+([The report](Report.md)): the mode file, the crash list and `runs/<commit>/report.jsonl`, with the IOP's card
+modules loaded from the console's ROM (`rom0:SIO2MAN`, `rom0:MCMAN`). Every line also goes to the EE's serial port, in
+pieces of at most 254 bytes, each ending in a newline: xspe prints each after `tty: `, and a console with a serial
+cable sends it out at 38400 baud. `tools/ps2-report.py` joins the pieces back into the report. Where the card takes
+no file, the run's report is on the serial port alone.
