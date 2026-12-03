@@ -519,6 +519,70 @@ jobs:
           archive: false
           if-no-files-found: error
 
+  # The PS1's PS-X EXE (docs/PS1.md) with the toolchain tools/ps1-toolchain.sh builds from GNU's and sourceware's
+  # tarballs, each held to its signature or its sha512: binutils 2.45, GCC 15.2.0 and newlib 4.6.0, kept between runs
+  # while the script stays the same
+  ps1:
+    name: EXE (newlib)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    env:
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      # PSn00bSDK's elf2x at v0.24, the EXE tools/ps1-exe.py makes compared with its, byte for byte
+      ELF2X_URL: https://raw.githubusercontent.com/Lameguy64/PSn00bSDK/06e65bea3a778b2dae5af77a7935ae3868ddd4d3/tools/util
+      ELF2X_C_SHA256: 1167fae5cd348d1d4cdd257f3eedb3dc9d8bdae123163a8c0c3283c5bb764798
+      ELF2X_H_SHA256: b1bf46ce0c69d89c59f57e37f972244df4eaae0f6ad66eb4a2a61ea0d9314059
+    steps:
+      # The commit itself and its whole history, for the version tags the build describes itself from, as the NRO's
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0
+      - name: Name the builds
+        id: name
+        run: |
+          version=$(cat VERSION)
+          [[ $version =~ ^[0-9][0-9A-Za-z.+-]*$ ]] || { echo "::error::VERSION holds \"$version\", not a version"; exit 1; }
+          echo "stem=$version-${SHA::7}" >> "$GITHUB_OUTPUT"
+      - name: Keep the PS1's toolchain
+        id: toolchain
+        uses: actions/cache@v6
+        with:
+          path: ~/ps1-toolchain
+          key: ps1-toolchain-${{ hashFiles('tools/ps1-toolchain.sh') }}
+      - name: Build the PS1's toolchain
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update > /dev/null
+          sudo apt-get install -y --no-install-recommends libgmp-dev libmpfr-dev libmpc-dev gpgv > /dev/null
+          tools/ps1-toolchain.sh ~/ps1-toolchain
+      - name: Build the EXE
+        run: make -f ps1.mk -j"$(nproc)" PS1_TOOLCHAIN=$HOME/ps1-toolchain
+      # The program names this commit, clean, as the NRO's version.h does: what a report from it opens with; and the
+      # EXE is the one elf2x makes of the same ELF
+      - name: Check the EXE names its commit and is elf2x's
+        run: |
+          set -euo pipefail
+          hash=$(git describe --always --dirty --abbrev=7 --exclude='*')
+          case $hash in ''|*-dirty) echo "::error::the build names its commit \"$hash\""; exit 1 ;; esac
+          [ "$(head -c 8 build-ps1/amberlith.exe)" = "PS-X EXE" ] || { echo "::error::amberlith.exe is no PS-X EXE"; exit 1; }
+          grep -aq "$hash" build-ps1/amberlith.exe || { echo "::error::amberlith.exe does not name $hash"; exit 1; }
+          curl -sSfL -o "$RUNNER_TEMP/elf2x.c" "$ELF2X_URL/elf2x.c"
+          curl -sSfL -o "$RUNNER_TEMP/elf.h" "$ELF2X_URL/elf.h"
+          echo "$ELF2X_C_SHA256  $RUNNER_TEMP/elf2x.c" | sha256sum -c -
+          echo "$ELF2X_H_SHA256  $RUNNER_TEMP/elf.h" | sha256sum -c -
+          gcc -O2 -w -o "$RUNNER_TEMP/elf2x" "$RUNNER_TEMP/elf2x.c" -I"$RUNNER_TEMP"
+          "$RUNNER_TEMP/elf2x" build-ps1/amberlith.elf "$RUNNER_TEMP/elf2x.exe"
+          cmp build-ps1/amberlith.exe "$RUNNER_TEMP/elf2x.exe" || { echo "::error::amberlith.exe differs from elf2x's"; exit 1; }
+          echo "amberlith.exe is elf2x's, $(stat -c %s build-ps1/amberlith.exe) bytes, sha256 $(sha256sum < build-ps1/amberlith.exe | cut -c1-64)"
+          cp build-ps1/amberlith.exe "amberlith-ps1-${{ steps.name.outputs.stem }}.exe"
+      # Not zipped: the artifact is the EXE itself, named after it
+      - uses: actions/upload-artifact@v7
+        with:
+          path: amberlith-ps1-${{ steps.name.outputs.stem }}.exe
+          archive: false
+          if-no-files-found: error
+
   # The judge, the screens and the tools' tests on the machine itself (docs/Build.md), and the tests of
   # .github/scripts: a nightly is published only when they pass
   host:
@@ -539,7 +603,7 @@ jobs:
     if: >-
       !cancelled() && github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository
-    needs: [nro, apk, vpk, three-ds, nds, gba, ps3, ps2]
+    needs: [nro, apk, vpk, three-ds, nds, gba, ps3, ps2, ps1]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:

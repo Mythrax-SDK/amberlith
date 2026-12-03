@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright 2026 Amberlith contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A release's file names, title and notes: the NRO, the APK, the VPK, the 3DSX, the NDS, the GBA ROM, the PS3's SELF and package, the PS2's ELF and the two ExeFS folders, named after the version (and a
+"""A release's file names, title and notes: the NRO, the APK, the VPK, the 3DSX, the NDS, the GBA ROM, the PS3's SELF and package, the PS2's ELF, the PS1's EXE and the two ExeFS folders, named after the version (and a
 nightly's after its commit too), with their sizes and SHA-256, where to read how to run them, what changed since the
 previous release, and where the source is, which the GPL asks for beside the binary. publish-builds.py beside it takes
 them for each nightly and each version.
@@ -16,7 +16,7 @@ import subprocess
 
 SERVER = "https://github.com"
 # What a release holds, in this order: the NRO, the APK, the VPK, the 3DSX, the NDS, the GBA ROM, the PS3's SELF and
-# package, the PS2's ELF and two ExeFS folders zipped, each with its checksum beside it
+# package, the PS2's ELF, the PS1's EXE and two ExeFS folders zipped, each with its checksum beside it
 # in the form sha256sum -c reads; each kind's name before the version, its ending after it
 KINDS = {
     "nro": ("amberlith", ".nro"),
@@ -28,6 +28,7 @@ KINDS = {
     "self": ("amberlith", ".self"),
     "pkg": ("amberlith", ".pkg"),
     "ps2": ("amberlith-ps2", ".elf"),
+    "ps1": ("amberlith-ps1", ".exe"),
     "ounce": ("amberlith-ounce", ".zip"),
     "mod": ("amberlith-mod", ".zip"),
 }
@@ -43,6 +44,7 @@ RUNS = {
     "self": "runs on a PS3 with custom firmware, sent with ps3load, and in a PS3 emulator such as xspe",
     "pkg": "installs Amberlith as AMBR00001 on a PS3 with custom firmware, and in a PS3 emulator that installs packages",
     "ps2": "runs on a PS2 from a launcher such as uLaunchELF, and in a PS2 emulator such as xspe, which prints its report",
+    "ps1": "runs on a PS1 sent through a serial cable or from a disc, and in a PS1 emulator such as xspe, which prints its report",
     "ounce": "holds an ExeFS folder, the probe as a Switch 2 program, which ScarletNX runs",
     "mod": (
         "holds an ExeFS folder, the probe as a mod of a game, in the game's mods folder on a console with Atmosphere, "
@@ -145,6 +147,7 @@ def download(url, sha, where, built):
                 ("gba", "GBA"),
                 ("self", "PS3"),
                 ("ps2", "PS2"),
+                ("ps1", "PS1"),
                 ("ounce", "Ounce"),
                 ("mod", "Mod"),
             )
@@ -236,6 +239,14 @@ def source(tree, built):
                 "(AFL 2.0) and its newlib from it."
             ]
             if "ps2" in kinds
+            else []
+        ),
+        *(
+            [
+                "- The PS1's EXE was built with the GCC, binutils and newlib tools/ps1-toolchain.sh builds from their "
+                "sources, and links newlib (BSD and similar licences) and libgcc (GPL, with its runtime exception)."
+            ]
+            if "ps1" in kinds
             else []
         ),
         *(
