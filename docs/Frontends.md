@@ -70,7 +70,7 @@ The rest is the frontend's own code, around the runner's calls (`runner.h`):
 | The 3DS (3DSX) | `3ds/frontend.c`, `3ds/platform_3ds.c` | `sdmc:/amberlith` | judge always; libc (the libc, system and socket suites) when no word names one ([On the 3DS](3DS.md)) |
 | The DS (NDS) | `nds/frontend.c`, `nds/platform_nds.c` | `/amberlith` on the card's FAT | judge always, with the libc family's references alone; libc (the libc and system suites) when no word names one ([On the DS](DS.md)) |
 | The GBA (ROM) | `gba/frontend.c`, `gba/platform_gba.c` | none: the report on mGBA's log and in the cartridge's SRAM | the report alone, its mode `quick libc graphics` compiled in: the judge's selfcheck and the references of its suites, then the libc suite and graphics' gbavideo suite ([On the GBA](GBA.md)) |
-| The PS3 (SELF, PKG) | `ps3/frontend.c`, `ps3/platform_ps3.c`, `ps3/libc.c` | `/dev_hdd0/game/AMBR00001/USRDIR` | judge always, with the libc and net families' references alone for now; libc (the libc, system and socket suites) when no word names one ([On the PS3](PS3.md)) |
+| The PS3 (SELF, PKG) | `ps3/frontend.c`, `ps3/platform_ps3.c`, `ps3/libc.c` | `/dev_hdd0/game/AMBR00001/USRDIR` | judge always; libc (the libc, system and socket suites) when no word names one ([On the PS3](PS3.md)) |
 | Host | `source/host_main.c`, `source/platform_host.c` | none: `amberlith-host-report.jsonl` where it runs | the judge and the libc family, every time ([Build](Build.md#the-host-build)) |
 
 The console runs the libc family only when a word names it, so a run that names no family reports what it did
@@ -91,7 +91,7 @@ before the family existed.
    the journal calls the report alone instead: `ReportOpen`, its steps, `ReportSummary` and `AMBERLITH DONE` on the
    log, as the GBA's `frontend.c` does.
 4. Its steps: the judge's three first, then the libc family's suites its machine can run, then its own. A machine
-   whose memory cannot hold every family's reference, or whose processor takes too long over them, runs those of its
-   own suites as its reference step ([On the DS](DS.md#what-fits-in-its-memory), [On the PS3](PS3.md#what-it-runs)).
+   whose memory cannot hold every family's reference runs those of its own suites as its reference step
+   ([On the DS](DS.md#what-fits-in-its-memory)).
 5. A job in `.github/workflows/build.yml` that builds it, and its line in this document and in
    [Releases](Releases.md).

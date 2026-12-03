@@ -181,6 +181,13 @@ in another language that shares no code with the judge works them out: `tools/pa
 The reference check's lines are the reference suite's, tier `CHECK_NONE`, named after the family (`libc: the tied
 sort judge takes the ties in any order and refuses a torn, lost or unsorted record`), and do not call `ReportStart`.
 
+Every frontend but the DS and the GBA runs the whole reference suite, the PS3 among them, whose in-order PPU waits on
+what a desktop core hides: a call into the C library's `floor` (a hundred nanoseconds in PSL1GHT's newlib), a conversion
+between an integer and a double (through memory), a division, a formatted string. A reference's inner loops round with
+`source/roundref.h` (`RefFloor`, `RefCeil`, `RefFloorCode`, `RefCeilCode`, `RefCodeDouble`), each exact for every input,
+and work out once what every tile or sample shares. A rewrite for speed keeps every image and verdict bit for bit, held
+by a hash of each before and after, as the Wimsy references' was ([On the PS3](PS3.md#what-it-runs)).
+
 Before the push, break the judge on purpose and see the reference suite fail: drop one of its conditions (the mark
 here), make it demand a stable order, make it miss a lost record. A mutant the suite stays green under is a wrong
 answer the check does not hold yet. Each mutant takes seconds, with the file put back after it:
