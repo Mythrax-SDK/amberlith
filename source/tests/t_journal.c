@@ -1739,15 +1739,17 @@ static const RunnerStep RELAUNCH_STEPS[] = {
     { "after", RelaunchSecondStep, 0, false, true },
 };
 
-/// One launch of that run under @p root: the status waitpid gives, or -1 when there was none.
-static int RelaunchOnce(const char *root) {
+/// One launch of a run of @p steps under @p root, its folder runs/@p hash: the status waitpid
+/// gives, or -1 when there was none.
+static int LaunchOnce(const char *root, const RunnerStep *steps, size_t step_count,
+                      const char *hash) {
     static RunnerFrontend frontend;
     frontend.root = root;
     frontend.version = "0.0.0";
     frontend.build = "relaunch-check";
-    frontend.hash = "relaunch";
-    frontend.steps = RELAUNCH_STEPS;
-    frontend.step_count = sizeof(RELAUNCH_STEPS) / sizeof(RELAUNCH_STEPS[0]);
+    frontend.hash = hash;
+    frontend.steps = steps;
+    frontend.step_count = step_count;
     frontend.step_done = RelaunchStepDone;
     // Nothing of this run's own may be left in a buffer for the launch to write a second time.
     fflush(NULL);
@@ -1783,6 +1785,12 @@ static int RelaunchOnce(const char *root) {
     }
     int status = 0;
     return waitpid(pid, &status, 0) == pid ? status : -1;
+}
+
+/// One launch of the run of RELAUNCH_STEPS under @p root.
+static int RelaunchOnce(const char *root) {
+    return LaunchOnce(root, RELAUNCH_STEPS, sizeof(RELAUNCH_STEPS) / sizeof(RELAUNCH_STEPS[0]),
+                      "relaunch");
 }
 
 /// How many times @p needle is in @p text.
@@ -2024,6 +2032,95 @@ static void CheckRelaunchSkipped(const char *scratch) {
                (int)gone, read && strlen(report) > 200u ? report + strlen(report) - 200u : report);
 }
 
+// A run cancelled from its running screen during its first step, which is the judge's kind: its
+// cases ask nothing of the machine and never ask to start, as the support suite's do.
+static void CancelFirstStep(void) {
+    ReportCase("first", "a case before the cancel", CHECK_NONE, true, NULL);
+    // B on the running screen, while this step's cases run.
+    ReportCancel();
+    ReportCase("first", "a case after the cancel, in the same step", CHECK_NONE, true, NULL);
+}
+
+static void CancelSecondStep(void) {
+    ReportCase("second", "a judge's case in the next step", CHECK_NONE, true, NULL);
+}
+
+static void CancelThirdStep(void) {
+    RelaunchCase("third", "a case that asks to start");
+}
+
+static const RunnerStep CANCEL_STEPS[] = {
+    { "first", CancelFirstStep, 0, false, false },
+    { "second", CancelSecondStep, 0, false, false },
+    { "third", CancelThirdStep, 0, false, true },
+};
+
+/// A cancel during a step whose cases never ask to start, as the judge's: the step runs to its
+/// end, every step after it is left out and named in one note, and the run finishes with its
+/// summary, so the results come up within the step and the next launch begins a new run.
+static void CheckCancelSteps(const char *scratch) {
+    char root[256];
+    char path[320];
+    char report_path[320];
+    char journal_path[320];
+    snprintf(root, sizeof(root), "%.200s/cancel", scratch);
+    snprintf(path, sizeof(path), "%s/mode", root);
+    snprintf(report_path, sizeof(report_path), "%s/runs/cancel/report.jsonl", root);
+    snprintf(journal_path, sizeof(journal_path), "%s/runs/cancel/journal", root);
+    mkdir(root, 0777);
+    const bool moded = JournalWriteFile(path, "quick\n");
+    const int status = LaunchOnce(root, CANCEL_STEPS, sizeof(CANCEL_STEPS) / sizeof(CANCEL_STEPS[0]),
+                                  "cancel");
+    static char report[16384];
+    static char journal[4096];
+    const bool read = JournalReadFile(report_path, report, sizeof(report), NULL) > 0;
+    const bool journaled = JournalReadFile(journal_path, journal, sizeof(journal), NULL) > 0;
+    static const char LEFT[] = "the run was cancelled: 2 steps after it left out: second, third";
+    static const char SUMMARY[] =
+        "{\"type\":\"summary\",\"passed\":2,\"failed\":0,\"skipped\":0,\"crashed\":0}";
+    const bool launched = moded && status != -1 && WIFEXITED(status) &&
+                          WEXITSTATUS(status) == 0 && read && journaled;
+    const bool first = launched && Occurrences(report, "\"suite\":\"first\"") == 2u;
+    const bool left = launched && Occurrences(report, "\"suite\":\"second\"") == 0u &&
+                      Occurrences(report, "\"suite\":\"third\"") == 0u &&
+                      Occurrences(report, LEFT) == 1u;
+    const bool finished = launched && strstr(report, SUMMARY) != NULL &&
+                          strstr(journal, "finished") != NULL &&
+                          strstr(journal, "step second ") == NULL;
+    // What the run left under its root: the report, the journal, the crash list (none was written:
+    // the sweep takes one), last-run and the mode file, then their folders.
+    snprintf(path, sizeof(path), "%s/crashes", root);
+    char list[8];
+    if (JournalReadFile(path, list, sizeof(list), NULL) < 0) {
+        (void)JournalWriteFile(path, "");
+    }
+    static const char *const FILES[] = { "runs/cancel/report.jsonl", "runs/cancel/journal",
+                                         "crashes", "last-run", "mode" };
+    bool gone = true;
+    for (size_t i = 0; i < sizeof(FILES) / sizeof(FILES[0]); ++i) {
+        snprintf(path, sizeof(path), "%s/%s", root, FILES[i]);
+        gone = remove(path) == 0 && gone;
+    }
+    static const char *const FOLDERS[] = { "runs/cancel", "runs", "" };
+    for (size_t i = 0; i < sizeof(FOLDERS) / sizeof(FOLDERS[0]); ++i) {
+        snprintf(path, sizeof(path), "%s/%s", root, FOLDERS[i]);
+        gone = rmdir(path) == 0 && gone;
+    }
+    CHECK_TRUE(SUITE, "a cancel in a step whose cases never ask to start leaves every step after "
+                      "it out, and the run finishes",
+               CHECK_NONE, first && left && finished && gone,
+               "mode file %d; launch status %d, report %d, journal %d; the first step's lines %u; "
+               "the second's %u, the third's %u, the note %u; summary %d, journal finished %d; "
+               "files gone %d; report ends \"...%.200s\"",
+               (int)moded, status, (int)read, (int)journaled,
+               (unsigned)Occurrences(report, "\"suite\":\"first\""),
+               (unsigned)Occurrences(report, "\"suite\":\"second\""),
+               (unsigned)Occurrences(report, "\"suite\":\"third\""),
+               (unsigned)Occurrences(report, LEFT), (int)(strstr(report, SUMMARY) != NULL),
+               (int)(strstr(journal, "finished") != NULL), (int)gone,
+               read && strlen(report) > 200u ? report + strlen(report) - 200u : report);
+}
+
 /// The same run with its first launch stopped by a runner at its limit, which the runner says in
 /// the journal: the next launch skips the case as timeout with the runner's numbers, counts it
 /// with the skips and leaves the crash list alone, so the run after starts the case again.
@@ -2219,5 +2316,6 @@ void RunSupportJournal(const char *scratch) {
     CheckRelaunchBanned(scratch);
     CheckRelaunchSkipped(scratch);
     CheckRelaunchTimeout(scratch);
+    CheckCancelSteps(scratch);
 #endif
 }

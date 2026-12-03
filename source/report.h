@@ -268,8 +268,9 @@ void ReportSetPicked(ReportPicked picked);
 /// memory.
 void ReportForgetRecords(void);
 
-/// The person cancelled the run from its running screen: every case that has not begun is left
-/// out, as an unpicked one is, and the report says so once. ReportOpen clears it.
+/// The person cancelled the run from its running screen: every case that asks to start
+/// (ReportStart) from then on is left out, as an unpicked one is, the runner leaves out every
+/// step after the one under way (RunnerSteps), and the report says so once. ReportOpen clears it.
 void ReportCancel(void);
 bool ReportCancelled(void);
 
