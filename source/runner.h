@@ -141,7 +141,9 @@ void RunnerApplyMode(Runner *runner, const RunMode *mode);
 typedef void (*RunnerProgress)(uint32_t number, const char *name, bool timed);
 
 /// Runs every step of @p families this launch has left, in the frontend's order, each recorded in
-/// the journal before and after; a timed step with its passes when @p timing is on.
+/// the journal before and after; a timed step with its passes when @p timing is on. Once the run
+/// is cancelled (ReportCancel), the step under way runs to its end and every step after it is
+/// left out, which the report says in one note.
 void RunnerSteps(Runner *runner, uint32_t families, bool timing, RunnerProgress progress);
 
 /// After the steps: the notes a run ends on, the baseline's lines, the summary; the report and the

@@ -7,9 +7,9 @@ family reports can be believed without them.
 | Suite | Cases | On the NRO | On the Switch 2 build | On the host build |
 |---|--:|--:|--:|--:|
 | selfcheck | 16 | 16 | 16 | 16 |
-| support | 263 | 244 | 237 | 262 |
+| support | 264 | 244 | 237 | 263 |
 | reference | 578 | 573 | 547 | 578 |
-| **All** | **857** | **833** | **800** | **856** |
+| **All** | **858** | **833** | **800** | **857** |
 <!-- /counts -->
 
 - **selfcheck**, no hardware involved. That two neighbouring floats measure one unit

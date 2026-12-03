@@ -67,8 +67,10 @@ and the screen is drawn between cases only. A quick run from the mode file draws
 `noprogress` turns the screen off in any run.
 
 B cancels a run a person attends (not a quick one, which says it has nothing to press): the case under way ends, the
-cases that had not begun are left out, the report notes `the run was cancelled from its running screen: the cases that
-had not begun are left out`, and the start screen comes up. B is looked at every 50 ms, inside a long case too, and
+cases that had not begun are left out, and so is every step after the one under way, whose cases, if they never ask to
+start (the judge's), run to its end. The report notes `the run was cancelled from its running screen: the cases that had
+not begun are left out, and the steps after this one`, and once the run is past them `the run was cancelled: 2 steps
+after it left out: cpu, graphics`, and the start screen comes up. B is looked at every 50 ms, inside a long case too, and
 the screen says `Cancelling` at once; in a timed suite it says so when the case ends. A B still held from the screen
 before (the one that answered the browser's judge question, or stopped a demo) is no cancel: B counts once it was seen
 up with the running screen in the window.

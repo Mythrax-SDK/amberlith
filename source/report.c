@@ -464,7 +464,7 @@ void ReportCancel(void) {
     if (!cancelled) {
         cancelled = true;
         ReportNote("the run was cancelled from its running screen: the cases that had not begun are "
-                   "left out");
+                   "left out, and the steps after this one");
     }
 }
 

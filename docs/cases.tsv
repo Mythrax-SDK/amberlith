@@ -277,6 +277,7 @@ support	with no pad to read, the start screen draws no tab and no key, and says 
 support	with no pad to read, the running screen offers no B and says the results come up by themselves	judge	none	-	nro,host
 support	with no pad to read, the results draw no key and no hint to press, and count down in words	judge	none	-	nro,host
 support	the game level's shape takes each key's range or words, and a bad value says the one in effect	judge	none	-	nro,host
+support	a cancel in a step whose cases never ask to start leaves every step after it out, and the run finishes	judge	none	-	host
 support	the start screen's loop with no pad draws its countdown and begins at ten seconds	judge	none	-	host
 support	the start screen's loop takes plus as a press only once the pad settled	judge	none	-	host
 support	with no browser the start screen offers no tabs, L or R chooses nothing, and a cancel leads to the results	judge	none	-	host

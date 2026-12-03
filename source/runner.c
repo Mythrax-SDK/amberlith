@@ -383,6 +383,35 @@ static void RunStep(const RunnerStep *step, uint32_t number, bool timing,
     JournalSimple(JOURNAL_DONE, step->name, 0);
 }
 
+/// The steps a cancel left out, named once the run has gone past them all: a cancel takes effect
+/// between steps, and the judge's cases, which never ask to start, run to their step's end.
+static struct {
+    char names[REPORT_NOTE_MAX / 2u];
+    uint32_t count;
+} g_left_out;
+
+/// Whether @p step is one a cancel leaves out, which it then counts.
+static bool LeftOut(const RunnerStep *step) {
+    if (!ReportCancelled()) {
+        return false;
+    }
+    const size_t used = strlen(g_left_out.names);
+    snprintf(g_left_out.names + used, sizeof(g_left_out.names) - used, "%s%s",
+             g_left_out.count > 0u ? ", " : "", step->name);
+    ++g_left_out.count;
+    return true;
+}
+
+static void SayLeftOut(void) {
+    if (g_left_out.count > 0u) {
+        ReportNote("the run was cancelled: %u step%s after it left out: %s",
+                   (unsigned)g_left_out.count, g_left_out.count == 1u ? "" : "s",
+                   g_left_out.names);
+    }
+    g_left_out.names[0] = '\0';
+    g_left_out.count = 0u;
+}
+
 void RunnerStepsWhere(Runner *runner, bool (*runs)(const RunnerStep *step), bool timing,
                       RunnerProgress progress) {
     const RunnerFrontend *const frontend = runner->frontend;
@@ -390,9 +419,13 @@ void RunnerStepsWhere(Runner *runner, bool (*runs)(const RunnerStep *step), bool
     uint32_t step_number = 0;
     for (size_t i = 0; i < frontend->step_count; ++i) {
         if (runs != NULL && runs(&frontend->steps[i])) {
-            RunStep(&frontend->steps[i], ++step_number, timing, progress, frontend);
+            ++step_number;
+            if (!LeftOut(&frontend->steps[i])) {
+                RunStep(&frontend->steps[i], step_number, timing, progress, frontend);
+            }
         }
     }
+    SayLeftOut();
 }
 
 typedef struct {
@@ -514,8 +547,11 @@ void RunnerSteps(Runner *runner, uint32_t families, bool timing, RunnerProgress 
               strcmp(journal->step.suite, step->name) == 0))) {
             continue;
         }
-        RunStep(step, step_number, timing, progress, frontend);
+        if (!LeftOut(step)) {
+            RunStep(step, step_number, timing, progress, frontend);
+        }
     }
+    SayLeftOut();
 }
 
 void RunnerFinish(Runner *runner, const RunMode *mode, bool timing) {
