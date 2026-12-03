@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Amberlith contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <float.h>
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
@@ -45,14 +46,26 @@ uint32_t CheckFloatUlpDistance(float produced, float expected) {
 /// two, and taking the larger is the conservative choice: a budget of three units then allows
 /// three of the wider steps in either direction, which is no tighter than any reading of the
 /// specification, and so cannot turn a machine that is inside its budget into a failure.
+///
+/// Made from the exponent's bits, a step of one in the last of the 23 fraction bits, rather than
+/// with nextafterf toward INFINITY: where the compiler's float has no infinity (the EE's), INFINITY
+/// is the largest value, 0x7FFFFFFF, which an IEEE nextafterf takes for a NaN and adds, so every
+/// step came out huge and every error zero.
 static float UnitInTheLastPlace(float value) {
-    const float magnitude = value < 0.0f ? -value : value;
-    const float above = nextafterf(magnitude, INFINITY);
-    if (isinf(above)) {
-        // Only at the very top of the range, where there is no step above to measure.
-        return magnitude - nextafterf(magnitude, 0.0f);
+    uint32_t bits;
+    memcpy(&bits, &value, sizeof(bits));
+    const uint32_t exponent = (bits >> 23) & 0xFFu;
+    if (exponent == 0u) {
+        // Zero and the denormals share the smallest normal's step: the smallest positive value.
+        return FLT_TRUE_MIN;
     }
-    return above - magnitude;
+    // 2^(exponent - 127 - 23): a normal float's exponent field of exponent - 23 from 24 on, at
+    // most 2^104 for 254, or 2^105 where 255 is a number (the EE); below that, a denormal's single
+    // bit.
+    const uint32_t step_bits = exponent > 23u ? (exponent - 23u) << 23 : 1u << (exponent - 1u);
+    float step;
+    memcpy(&step, &step_bits, sizeof(step));
+    return step;
 }
 
 float CheckFloatUlpError(float produced, float expected) {

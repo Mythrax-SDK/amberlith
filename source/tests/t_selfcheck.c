@@ -4,6 +4,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "../check.h"
 #include "../report.h"
@@ -17,6 +18,23 @@
 // get wrong and nothing here asked the hardware anything.
 
 static const char *const SUITE = "selfcheck";
+
+#if !__FLT_HAS_QUIET_NAN__
+/// A case about a NaN where the compiler's float has none, as the EE's FPU, whose 0 / 0 is the
+/// largest value: there is no NaN for the comparisons to refuse.
+static void SkipWithoutNan(const char *name) {
+    volatile float zero = 0.0f;
+    const float quotient = zero / zero;
+    uint32_t bits;
+    memcpy(&bits, &quotient, sizeof(bits));
+    char detail[160];
+    snprintf(detail, sizeof(detail),
+             "this machine's float has no NaN (the compiler's __FLT_HAS_QUIET_NAN__ is 0): 0 / 0 "
+             "is 0x%08lx here, a number",
+             (unsigned long)bits);
+    ReportSkip(SUITE, name, REPORT_REASON_UNAVAILABLE, detail);
+}
+#endif
 
 void RunSelfcheck(void) {
     // Sum of 1..100, which nobody needs a graphics processor to agree on. If this fails, the
@@ -75,6 +93,7 @@ void RunSelfcheck(void) {
     CHECK_TRUE(SUITE, "signed zeroes compare equal", CHECK_NONE, CheckFloatUlp(0.0f, -0.0f, 0),
                "positive and negative zero did not compare equal");
 
+#if __FLT_HAS_QUIET_NAN__
     // A NaN is never equal to anything, including itself. A comparison that says otherwise
     // would let a shader that produced garbage pass.
     const float nan_value = 0.0f / 0.0f;
@@ -87,6 +106,10 @@ void RunSelfcheck(void) {
     CHECK_TRUE(SUITE, "no budget is large enough to accept a nan", CHECK_NONE,
                !CheckFloatUlp(nan_value, 1.0f, (float)UINT32_MAX),
                "a NaN passed a budget of every representable value");
+#else
+    SkipWithoutNan("nan never compares equal");
+    SkipWithoutNan("no budget is large enough to accept a nan");
+#endif
 
     // The absolute comparison, which is what the sine and the cosine are judged by. Two to the
     // minus eleven is the budget those cases use, so the two values below straddle it.
@@ -97,10 +120,14 @@ void RunSelfcheck(void) {
     CHECK_TRUE(SUITE, "absolute tolerance rejects beyond", CHECK_NONE,
                !CheckFloatAbs(0.5f, 0.5f + budget * 2.0f, budget),
                "twice the budget was accepted by it");
+#if __FLT_HAS_QUIET_NAN__
     // The same refusal the other comparison makes, restated here because a shader that produced
     // nothing but NaN would otherwise pass every case judged this way.
     CHECK_TRUE(SUITE, "absolute tolerance never accepts a nan", CHECK_NONE,
                !CheckFloatAbs(nan_value, nan_value, 1.0f), "a NaN compared equal to itself");
+#else
+    SkipWithoutNan("absolute tolerance never accepts a nan");
+#endif
     // And the one thing an absolute budget has to get right that a relative one does not: a
     // difference either side of the expected value is the same distance.
     CHECK_TRUE(SUITE, "absolute tolerance is symmetric", CHECK_NONE,
