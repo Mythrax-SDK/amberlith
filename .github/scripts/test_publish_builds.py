@@ -58,10 +58,11 @@ GBA = b"\0" * 0xA0 + b"AMBERLITH\0\0\0AMBR00" + b"\0" * 16 + b"a program"
 PS3_SELF = b"SCE\x00" + b"\0" * 12 + b"a SELF"
 PS3_PKG = b"\x7fPKG" + b"\0" * 12 + b"a package"
 PS2_ELF = b"\x7fELF\x01\x01\x01" + b"\0" * 9 + b"an EE program"
+PS1_EXE = b"PS-X EXE" + b"\0" * 8 + b"an R3000A program"
 
 
 def named(stem):
-    """the eleven files of a release or a run named after stem (a version, or a version and a commit), as build.yml
+    """the twelve files of a release or a run named after stem (a version, or a version and a commit), as build.yml
     and publish-builds.py name them"""
     return {
         "nro": f"amberlith-{stem}.nro",
@@ -73,13 +74,14 @@ def named(stem):
         "self": f"amberlith-{stem}.self",
         "pkg": f"amberlith-{stem}.pkg",
         "ps2": f"amberlith-ps2-{stem}.elf",
+        "ps1": f"amberlith-ps1-{stem}.exe",
         "ounce": f"amberlith-ounce-{stem}.zip",
         "mod": f"amberlith-mod-{stem}.zip",
     }
 
 
 def files(stem):
-    """every asset of a release named after stem: the eleven files and their checksums, sorted"""
+    """every asset of a release named after stem: the twelve files and their checksums, sorted"""
     return sorted(name + more for name in named(stem).values() for more in ("", ".sha256"))
 
 
@@ -185,8 +187,9 @@ class Publish(unittest.TestCase):
         ps3_self=PS3_SELF,
         ps3_pkg=PS3_PKG,
         ps2_elf=PS2_ELF,
+        ps1_exe=PS1_EXE,
     ):
-        """the folder the workflow downloads into: the NRO, the APK, the VPK, the 3DSX, the NDS, the GBA ROM, the PS3's SELF and package, the PS2's ELF and the two zips, named after the version and the
+        """the folder the workflow downloads into: the NRO, the APK, the VPK, the 3DSX, the NDS, the GBA ROM, the PS3's SELF and package, the PS2's ELF, the PS1's EXE and the two zips, named after the version and the
         commit, each in a folder named after its artifact, or at its path; a dict for a file is the files a download
         that unpacked it leaves in that folder"""
         artifact = named(f"{version}-{commit[:7]}")
@@ -200,6 +203,7 @@ class Publish(unittest.TestCase):
             (artifact["self"], ps3_self),
             (artifact["pkg"], ps3_pkg),
             (artifact["ps2"], ps2_elf),
+            (artifact["ps1"], ps1_exe),
             (artifact["ounce"], ounce),
             (artifact["mod"], mod),
         ):
@@ -250,6 +254,7 @@ class Publish(unittest.TestCase):
         ps3_self=PS3_SELF,
         ps3_pkg=PS3_PKG,
         ps2_elf=PS2_ELF,
+        ps1_exe=PS1_EXE,
     ):
         folder = self.artifacts(
             f"artifacts-{run}",
@@ -267,6 +272,7 @@ class Publish(unittest.TestCase):
             ps3_self,
             ps3_pkg,
             ps2_elf,
+            ps1_exe,
         )
         args = [
             "--kind",
@@ -352,6 +358,7 @@ class Publish(unittest.TestCase):
             ("self", PS3_SELF),
             ("pkg", PS3_PKG),
             ("ps2", PS2_ELF),
+            ("ps1", PS1_EXE),
             ("ounce", OUNCE),
             ("mod", MOD),
         ):
@@ -362,7 +369,7 @@ class Publish(unittest.TestCase):
         self.assertIn(
             f"`sha256sum -c {name['nro']}.sha256 {name['apk']}.sha256 {name['vpk']}.sha256 {name['3dsx']}.sha256 "
             f"{name['nds']}.sha256 {name['gba']}.sha256 {name['self']}.sha256 {name['pkg']}.sha256 "
-            f"{name['ps2']}.sha256 {name['ounce']}.sha256 {name['mod']}.sha256`",
+            f"{name['ps2']}.sha256 {name['ps1']}.sha256 {name['ounce']}.sha256 {name['mod']}.sha256`",
             body,
         )
         self.assertIn(f"- \\[ci\\] its title ([#5](https://github.com/{REPO}/pull/5))", body)
@@ -465,6 +472,12 @@ class Publish(unittest.TestCase):
         done = self.publish("nightly", self.sha, ps2_elf=PS3_SELF)
         self.assertNotEqual(done.returncode, 0)
         self.assertIn(f"amberlith-ps2-{self.stem}.elf of run 41 is no PS2 ELF", done.stderr)
+        self.assertIsNone(self.find(self.tag))
+
+    def test_a_file_that_is_no_exe_stops(self):
+        done = self.publish("nightly", self.sha, ps1_exe=PS2_ELF)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn(f"amberlith-ps1-{self.stem}.exe of run 41 is no PS1 EXE", done.stderr)
         self.assertIsNone(self.find(self.tag))
 
     def test_a_vpk_without_the_vitas_program_stops(self):
@@ -617,7 +630,7 @@ class Publish(unittest.TestCase):
         self.assertEqual(message["title"], "Amberlith v0.2.0")
         self.assertEqual(
             [f["name"] for f in message["fields"]],
-            ["NRO", "APK", "VPK", "3DS", "DS", "GBA", "PS3", "PS3 PKG", "PS2", "Switch 2", "Mod", "Source", "Since"],
+            ["NRO", "APK", "VPK", "3DS", "DS", "GBA", "PS3", "PS3 PKG", "PS2", "PS1", "Switch 2", "Mod", "Source", "Since"],
         )
         self.assertIn("/releases/download/v0.2.0/amberlith-0.2.0.nro", message["fields"][0]["value"])
         self.assertIn("/releases/download/v0.2.0/amberlith-0.2.0.apk", message["fields"][1]["value"])
@@ -628,9 +641,10 @@ class Publish(unittest.TestCase):
         self.assertIn("/releases/download/v0.2.0/amberlith-0.2.0.self", message["fields"][6]["value"])
         self.assertIn("/releases/download/v0.2.0/amberlith-0.2.0.pkg", message["fields"][7]["value"])
         self.assertIn("/releases/download/v0.2.0/amberlith-ps2-0.2.0.elf", message["fields"][8]["value"])
-        self.assertIn("/releases/download/v0.2.0/amberlith-ounce-0.2.0.zip", message["fields"][9]["value"])
-        self.assertIn("/releases/download/v0.2.0/amberlith-mod-0.2.0.zip", message["fields"][10]["value"])
-        self.assertIn("/compare/v0.1.0...v0.2.0", message["fields"][12]["value"])
+        self.assertIn("/releases/download/v0.2.0/amberlith-ps1-0.2.0.exe", message["fields"][9]["value"])
+        self.assertIn("/releases/download/v0.2.0/amberlith-ounce-0.2.0.zip", message["fields"][10]["value"])
+        self.assertIn("/releases/download/v0.2.0/amberlith-mod-0.2.0.zip", message["fields"][11]["value"])
+        self.assertIn("/compare/v0.1.0...v0.2.0", message["fields"][13]["value"])
         self.assertIn(hashlib.sha256(NRO).hexdigest(), message["description"])
         self.assertEqual(posts[0]["body"]["allowed_mentions"], {"parse": []})
         # its build again: the files replaced, nothing said twice
@@ -685,8 +699,8 @@ class Workflows(unittest.TestCase):
         downloads = [
             step for step in steps((WORKFLOWS / "publish.yml").read_text()) if "actions/download-artifact@" in step
         ]
-        # the eleven files of a release (publish-builds.py's FILES)
-        self.assertEqual((len(uploads), len(downloads)), (11, 11))
+        # the twelve files of a release (publish-builds.py's FILES)
+        self.assertEqual((len(uploads), len(downloads)), (12, 12))
         for step in uploads:
             self.assertRegex(step, r"(?m)^\s+archive: false$", "build.yml uploads each file itself")
         for step in downloads:

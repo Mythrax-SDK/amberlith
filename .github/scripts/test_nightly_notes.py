@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright 2026 Amberlith contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 """nightly-notes.py on a history of its own: merged pull requests, direct commits, a branch never merged; the files'
-names after the version, the NRO, the APK, the VPK, the 3DSX, the NDS, the GBA ROM, the PS3's SELF and package, the PS2's ELF and the ExeFS zips with their sizes and SHA-256, and text
+names after the version, the NRO, the APK, the VPK, the 3DSX, the NDS, the GBA ROM, the PS3's SELF and package, the PS2's ELF, the PS1's EXE and the ExeFS zips with their sizes and SHA-256, and text
 that would be markdown shown as it is."""
 
 import importlib.util
@@ -97,6 +97,7 @@ class NightlyNotes(unittest.TestCase):
                 "self": "amberlith-0.18.0.self",
                 "pkg": "amberlith-0.18.0.pkg",
                 "ps2": "amberlith-ps2-0.18.0.elf",
+                "ps1": "amberlith-ps1-0.18.0.exe",
                 "ounce": "amberlith-ounce-0.18.0.zip",
                 "mod": "amberlith-mod-0.18.0.zip",
             },
@@ -113,6 +114,7 @@ class NightlyNotes(unittest.TestCase):
                 "self": "amberlith-0.18.0-0123abc.self",
                 "pkg": "amberlith-0.18.0-0123abc.pkg",
                 "ps2": "amberlith-ps2-0.18.0-0123abc.elf",
+                "ps1": "amberlith-ps1-0.18.0-0123abc.exe",
                 "ounce": "amberlith-ounce-0.18.0-0123abc.zip",
                 "mod": "amberlith-mod-0.18.0-0123abc.zip",
             },
@@ -135,6 +137,7 @@ class NightlyNotes(unittest.TestCase):
             nightly.Built("self", NAMES["self"], 1_500_000, "78" * 32),
             nightly.Built("pkg", NAMES["pkg"], 1_510_000, "9a" * 32),
             nightly.Built("ps2", NAMES["ps2"], 850_000, "bc" * 32),
+            nightly.Built("ps1", NAMES["ps1"], 600_000, "de" * 32),
             nightly.Built("ounce", NAMES["ounce"], 650_000, "cd" * 32),
             nightly.Built("mod", NAMES["mod"], 210_000, "ef" * 32),
         ]
@@ -156,6 +159,7 @@ class NightlyNotes(unittest.TestCase):
                 NAMES["self"],
                 NAMES["pkg"],
                 NAMES["ps2"],
+                NAMES["ps1"],
                 ounce,
                 mod,
             ],
@@ -163,7 +167,7 @@ class NightlyNotes(unittest.TestCase):
         self.assertIn(
             f"`sha256sum -c {NRO}.sha256 {NAMES['apk']}.sha256 {NAMES['vpk']}.sha256 {NAMES['3dsx']}.sha256 "
             f"{NAMES['nds']}.sha256 {NAMES['gba']}.sha256 {NAMES['self']}.sha256 {NAMES['pkg']}.sha256 "
-            f"{NAMES['ps2']}.sha256 {ounce}.sha256 {mod}.sha256` beside them checks them all.",
+            f"{NAMES['ps2']}.sha256 {NAMES['ps1']}.sha256 {ounce}.sha256 {mod}.sha256` beside them checks them all.",
             text,
         )
         self.assertIn(f"| [{NAMES['vpk']}]({WHERE}/{NAMES['vpk']}) | 2.4 MB | `{'ab' * 32}` |", text)
@@ -192,6 +196,10 @@ class NightlyNotes(unittest.TestCase):
         self.assertIn(f"{NAMES['ps2']} {nightly.RUNS['ps2']}", text)
         self.assertIn(f"[PS2.md]({URL}/blob/{self.sha}/docs/PS2.md)", text)
         self.assertIn("- The PS2's ELF was built with ps2dev's release .github/workflows/build.yml names", text)
+        self.assertIn(f"| [{NAMES['ps1']}]({WHERE}/{NAMES['ps1']}) | 0.6 MB | `{'de' * 32}` |", text)
+        self.assertIn(f"{NAMES['ps1']} {nightly.RUNS['ps1']}", text)
+        self.assertIn(f"[PS1.md]({URL}/blob/{self.sha}/docs/PS1.md)", text)
+        self.assertIn("- The PS1's EXE was built with the GCC, binutils and newlib tools/ps1-toolchain.sh builds", text)
         self.assertIn(f"{mod} {nightly.RUNS['mod']}", text)
         self.assertIn(f"[Mod.md]({URL}/blob/{self.sha}/docs/Mod.md)", text)
         self.assertIn(f"[Ounce.md]({URL}/blob/{self.sha}/docs/Ounce.md)", text)
@@ -208,6 +216,8 @@ class NightlyNotes(unittest.TestCase):
         self.assertNotIn("libgba", self.text)
         self.assertNotIn("PS2.md", self.text)
         self.assertNotIn("ps2sdk", self.text)
+        self.assertNotIn("PS1.md", self.text)
+        self.assertNotIn("ps1-toolchain", self.text)
         self.assertNotIn("PS3.md", self.text)
         self.assertNotIn("PSL1GHT", self.text)
         self.assertNotIn("amberlith-mod", self.text)
