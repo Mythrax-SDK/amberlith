@@ -91,6 +91,9 @@ typedef struct {
     /// The report's note, when keeper_start is NULL and the running screen is drawn: why it is
     /// drawn between cases only. NULL: no note.
     const char *no_keeper;
+    /// The program has no browser to go back to (the PS3): a cancel on the running screen leads to
+    /// the results.
+    bool no_browser;
 } ScreenBackend;
 
 /// The time between two looks at the pad while a screen waits for one.

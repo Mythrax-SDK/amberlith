@@ -279,7 +279,7 @@ support	with no pad to read, the results draw no key and no hint to press, and c
 support	the game level's shape takes each key's range or words, and a bad value says the one in effect	judge	none	-	nro,host
 support	the start screen's loop with no pad draws its countdown and begins at ten seconds	judge	none	-	host
 support	the start screen's loop takes plus as a press only once the pad settled	judge	none	-	host
-support	with no browser the start screen offers no tabs and L or R chooses nothing	judge	none	-	host
+support	with no browser the start screen offers no tabs, L or R chooses nothing, and a cancel leads to the results	judge	none	-	host
 support	the resume screen's loop goes on unattended and starts over on a choice	judge	none	-	host
 support	the running screen's loop draws at a step, at most every half second between cases, and its keeper only in a step that is not 	judge	none	-	host
 support	the results' loop leaves at ten seconds unattended and walks with the pad	judge	none	-	host

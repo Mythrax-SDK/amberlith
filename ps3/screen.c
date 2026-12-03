@@ -323,6 +323,7 @@ static const ScreenBackend BACKEND = {
     .unlock = Unlock,
     .keeper_start = KeeperStart,
     .keeper_join = KeeperJoin,
+    .no_browser = true,
 };
 
 const ScreenBackend *Ps3Screen(void) {

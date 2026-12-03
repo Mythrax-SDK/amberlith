@@ -657,6 +657,8 @@ typedef struct {
     bool cancelling;
     /// The program reads no pad (the mod, in a game's process): B is not offered.
     bool padless;
+    /// The program has no browser (the PS3): a cancel leads to the results, not to the start.
+    bool no_browser;
 } UiProgress;
 
 /// How often, at most, the running screen is drawn between two steps' first frames.

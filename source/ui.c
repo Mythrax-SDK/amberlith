@@ -2997,15 +2997,20 @@ void UiComposeProgress(const UiFrame *frame, const UiProgress *progress) {
     SayFitted(frame, LIST_X, y + CH + 4u, DIM, text);
 
     static const UiKey CANCEL[1] = { { "B", "cancel, back to the start", 0 } };
+    static const UiKey CANCEL_TO_RESULTS[1] = { { "B", "cancel, to the results", 0 } };
     if (progress->cancelling) {
-        Foot(frame, "Cancelling: the case under way ends, then the start screen comes up", DIM,
-             NULL, 0u);
+        Foot(frame,
+             progress->no_browser
+                 ? "Cancelling: the case under way ends, then the results come up"
+                 : "Cancelling: the case under way ends, then the start screen comes up",
+             DIM, NULL, 0u);
     } else if (progress->quick) {
         Foot(frame, "Nothing to press: the program leaves when the run ends", DIM, NULL, 0u);
     } else if (progress->padless) {
         Foot(frame, "Nothing to press: the results come up when the run ends", DIM, NULL, 0u);
     } else {
-        Foot(frame, "The results come up when the run ends", DIM, CANCEL, 1u);
+        Foot(frame, "The results come up when the run ends", DIM,
+             progress->no_browser ? CANCEL_TO_RESULTS : CANCEL, 1u);
     }
 }
 
