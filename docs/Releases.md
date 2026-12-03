@@ -14,6 +14,7 @@ nightly's carry the commit after it, `amberlith-0.18.0-0123abc.nro`. Only the CI
 | `amberlith-0.18.0.gba` | the probe on a GBA, from a flash cartridge, and in mGBA, which logs its report ([On the GBA](GBA.md)) |
 | `amberlith-0.18.0.self` | the probe on a PS3 with custom firmware, sent with ps3load, and in a PS3 emulator such as xspe ([On the PS3](PS3.md)) |
 | `amberlith-0.18.0.pkg` | the same program as a package, which installs it on the PS3's home menu as `AMBR00001` ([On the PS3](PS3.md)) |
+| `amberlith-ps2-0.18.0.elf` | the probe on a PS2 from a launcher such as uLaunchELF, and in a PS2 emulator such as xspe, which prints its report ([On the PS2](PS2.md)) |
 | `amberlith-ounce-0.18.0.zip` | the probe as a Switch 2 program, which ScarletNX runs ([Ounce](Ounce.md)) |
 | `amberlith-mod-0.18.0.zip` | the probe as a mod of a game, the nvn suite on the game's own driver ([Mod](Mod.md)) |
 
@@ -38,7 +39,7 @@ sha256sum -c amberlith-*.nro.sha256
 `nightly`'s files are replaced one after the other, so a check that fails while a nightly lands passes when they are
 fetched again; a dated nightly and a version never change. A pull request's builds are its Build run's artifacts,
 named as a nightly's, `amberlith-<version>-<commit>.nro`, `.apk`, `.vpk`, `.3dsx`, `.nds`, `.gba`, `.self`, `.pkg`,
-`amberlith-ounce-<version>-<commit>.zip` and
+`amberlith-ps2-<version>-<commit>.elf`, `amberlith-ounce-<version>-<commit>.zip` and
 `amberlith-mod-<version>-<commit>.zip`, linked from a comment on the pull request (a fork's on the run's page).
 
 ## The CI
@@ -55,7 +56,8 @@ named as a nightly's, `amberlith-<version>-<commit>.nro`, `.apk`, `.vpk`, `.3dsx
   link held to leave the heap and the stack 16 KiB each, its program checked to name the same commit, and uploaded the
   same way ([On the GBA](GBA.md)); the PS3's SELF and package with ps3dev's release of 2026-11-16, held to its hash,
   the program checked to name the same commit, the SELF and the package each by its magic, and each uploaded the same
-  way ([On the PS3](PS3.md)); then `make -f host.mk host-run`. Each
+  way ([On the PS3](PS3.md)); the PS2's ELF with ps2dev's release v2.0.0, held to its hash, checked to be a MIPS ELF
+  that names the same commit, and uploaded the same way ([On the PS2](PS2.md)); then `make -f host.mk host-run`. Each
   artifact is named after `VERSION` and the commit, and a `VERSION` that is no version stops the build. A tag must be
   `v` and `VERSION`, or the build stops. A newer push to a pull request cancels its older build.
 - **`publish.yml`**, after a Build run of a push passes: for `main`, the prerelease `nightly-<date>-<commit>` (never
@@ -64,7 +66,8 @@ named as a nightly's, `amberlith-<version>-<commit>.nro`, `.apk`, `.vpk`, `.3dsx
   alone. Each zip is checked to hold exactly its folder's files (`exefs/main` or
   `exefs/subsdk9`, and `exefs/main.npdm`), each starting as an NSO or an NPDM does, and the VPK to hold its
   `eboot.bin`, a SELF, and `sce_sys/param.sfo`, an SFO, the 3DSX to start with a 3DSX header, the NDS's and the
-  GBA ROM's headers to name Amberlith, and the PS3's SELF and package to start with a SELF's and a PKG's. Each release lists the changes since the one before.
+  GBA ROM's headers to name Amberlith, the PS3's SELF and package to start with a SELF's and a PKG's, and the PS2's ELF
+  with an ELF's. Each release lists the changes since the one before.
 - A version's release also gets a message on Discord, on the channel of the secret `DISCORD_WEBHOOK_RELEASES`;
   without it, nothing is posted there and the run says so.
 

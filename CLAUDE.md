@@ -71,7 +71,7 @@ In ScarletNX: `scripts/amberlith.py run --runtime <build>/scarletnx --nro amberl
 --mode "<words>"`, headless, in its own folders.
 
 The CI (`.github/workflows/build.yml`) builds the NRO, the ExeFS and the mod, the APK, the VPK, the 3DSX, the NDS, the
-GBA ROM and the PS3's SELF and package, runs the host build, and links each build from the pull request. `publish.yml`
+GBA ROM, the PS3's SELF and package and the PS2's ELF, runs the host build, and links each build from the pull request. `publish.yml`
 makes a push to `main` a nightly and a `v<version>` tag a release ([Releases](docs/Releases.md)). A pull request merges
 on green, by rebase.
 

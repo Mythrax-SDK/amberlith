@@ -511,11 +511,11 @@ jobs:
           machine=$(od -An -tu2 -j18 -N2 build-ps2/AMBERLITH.ELF | tr -d ' ')
           [ "$machine" = 8 ] || { echo "::error::AMBERLITH.ELF is for machine $machine, not MIPS (8)"; exit 1; }
           grep -aq "$hash" build-ps2/amberlith.elf || { echo "::error::amberlith.elf does not name $hash"; exit 1; }
-          cp build-ps2/AMBERLITH.ELF "amberlith-${{ steps.name.outputs.stem }}-ps2.elf"
+          cp build-ps2/AMBERLITH.ELF "amberlith-ps2-${{ steps.name.outputs.stem }}.elf"
       # Not zipped: the artifact is the ELF itself, named after it
       - uses: actions/upload-artifact@v7
         with:
-          path: amberlith-${{ steps.name.outputs.stem }}-ps2.elf
+          path: amberlith-ps2-${{ steps.name.outputs.stem }}.elf
           archive: false
           if-no-files-found: error
 
