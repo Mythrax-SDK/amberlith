@@ -26,6 +26,7 @@
 #include "report.h"
 #include "runner.h"
 #include "screen.h"
+#include "screens.h"
 #include "tests/tests.h"
 #include "wimsy_nvn.h"
 #include "ui.h"
@@ -665,17 +666,7 @@ static bool ScreensUp(void) {
 /// named.
 static void StartScreen(const RunMode *mode, uint32_t families, const char *heading) {
     static UiStartInfo info;
-    memset(&info, 0, sizeof(info));
-    info.heading = heading;
-    info.families_present = FRONTEND.present;
-    info.nvn_named = (families & MODE_FAMILY_NVN) != 0u;
-    info.padless = true;
-    const CrashList *const listed = ReportCrashList();
-    for (uint32_t i = 0; i < listed->count && info.listed_count < UI_START_LIST_MAX; ++i) {
-        info.listed_suite[info.listed_count] = listed->entries[i].suite;
-        info.listed_name[info.listed_count] = listed->entries[i].name;
-        ++info.listed_count;
-    }
+    ScreensStartInfo(&info, heading, FRONTEND.present, (families & MODE_FAMILY_NVN) != 0u, true);
     ScreenStart(&info, UiStartOpen(mode, FRONTEND.present));
 }
 

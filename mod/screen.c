@@ -9,9 +9,9 @@
 
 #include <nvnlayer.h>
 
-#include "perf.h"
 #include "report.h"
 #include "screen.h"
+#include "screens.h"
 
 // The buffer a frame is copied from: the processor composes into memory of its own and copies
 // the frame there whole, so ui.c never reads the pool's uncached memory back.
@@ -21,7 +21,6 @@
 #define CONTROL_BYTES 0x1000u
 #define TEXTURES 2
 
-#define SECOND_NANOSECONDS 1000000000ull
 /// How long a texture the window hands is waited for before the frame is given up.
 #define ACQUIRE_WAIT_NANOSECONDS 10000000000ull
 
@@ -54,13 +53,6 @@ static struct {
     uint8_t *composed;
     uint8_t *mapped;
     char error[200];
-    /// The running screen.
-    bool progress_on;
-    bool progress_drawn_once;
-    uint64_t progress_began;
-    uint64_t progress_drawn;
-    UiProgress progress;
-    UiProgressCount count;
 } g_screen;
 
 static size_t RoundUp(size_t value, size_t to) {
@@ -392,144 +384,62 @@ static uint64_t Now(void) {
     return armTicksToNs(armGetSystemTick());
 }
 
-bool ScreenShowImage(const uint8_t *pixels, uint32_t width, uint32_t height) {
-    if (!ScreenIsUp() || pixels == NULL || width == 0u || height == 0u || width > SCREEN_WIDTH ||
-        height > SCREEN_HEIGHT) {
+static bool BackendIsOpen(void) {
+    return ScreenIsUp();
+}
+
+static bool BackendBegin(UiFrame *frame) {
+    if (!ScreenIsUp()) {
         return false;
     }
-    const uint32_t across = SCREEN_WIDTH / width;
-    const uint32_t down = SCREEN_HEIGHT / height;
-    const uint32_t scale = across < down ? across : down;
-    const uint32_t left = (SCREEN_WIDTH - width * scale) / 2u;
-    const uint32_t top = (SCREEN_HEIGHT - height * scale) / 2u;
-    static const uint8_t BACKGROUND[4] = { 0x0F, 0x0F, 0x14, 0xFF };
-    for (uint32_t y = 0; y < SCREEN_HEIGHT; ++y) {
-        uint8_t *const row = g_screen.composed + (size_t)y * SCREEN_WIDTH * 4u;
-        const bool inside_y = y >= top && y < top + height * scale;
-        for (uint32_t x = 0; x < SCREEN_WIDTH; ++x) {
-            const bool inside = inside_y && x >= left && x < left + width * scale;
-            const size_t at = (size_t)((y - top) / scale) * width + (x - left) / scale;
-            memcpy(row + (size_t)x * 4u, inside ? pixels + at * 4u : BACKGROUND, 4u);
-        }
-    }
-    Present();
-    return g_screen.error[0] == '\0';
+    *frame = Frame();
+    return true;
+}
+
+static void Sleep(uint64_t nanoseconds) {
+    svcSleepThread((s64)nanoseconds);
+}
+
+// The mod's screens through the shared loops (source/screens.c): the window ScreenUp brought up,
+// no pad, since a game's process gives the mod none, and no thread beside the game's.
+static const ScreenBackend BACKEND = {
+    .width = SCREEN_WIDTH,
+    .height = SCREEN_HEIGHT,
+    .open = BackendIsOpen,
+    .is_open = BackendIsOpen,
+    .frame_begin = BackendBegin,
+    .frame_end = Present,
+    .now_ns = Now,
+    .sleep_ns = Sleep,
+    .no_keeper = "running screen: the mod runs on the game's one thread, so the screen is drawn "
+                 "between cases only, and a long case leaves it still",
+};
+
+bool ScreenShowImage(const uint8_t *pixels, uint32_t width, uint32_t height) {
+    return ScreensShowImage(&BACKEND, pixels, width, height) && g_screen.error[0] == '\0';
 }
 
 void ScreenStart(const UiStartInfo *info, UiStartState state) {
-    if (!ScreenIsUp() || info == NULL) {
-        return;
-    }
-    const uint64_t opened = Now();
-    for (;;) {
-        const uint64_t elapsed = Now() - opened;
-        if (UiStartTimesOut(elapsed, false)) {
-            return;
-        }
-        UiFrame frame = Frame();
-        UiComposeStart(&frame, info, state, UiStartSecondsLeft(elapsed, false));
-        Present();
-        // To the next whole second of the countdown, when the number on the screen changes.
-        const uint64_t into = (Now() - opened) % SECOND_NANOSECONDS;
-        svcSleepThread((s64)(SECOND_NANOSECONDS - into));
-    }
-}
-
-/// The running screen as it is now, when one is due: at a step's start, otherwise at most every
-/// UI_PROGRESS_NANOSECONDS.
-static void ProgressDraw(bool step_began) {
-    if (!g_screen.progress_on || !ScreenIsUp()) {
-        return;
-    }
-    UiProgress *const progress = &g_screen.progress;
-    progress->passed = (uint32_t)ReportPassed();
-    progress->failed = (uint32_t)ReportFailed();
-    progress->skipped = (uint32_t)ReportSkipped();
-    progress->crashed = (uint32_t)ReportCrashed();
-    progress->pass = progress->passes > 0u ? PerfPassNumber() : 0u;
-    progress->case_number = g_screen.count.count;
-    // How many the pass before met is how many this one will, from the second pass on.
-    progress->case_total = progress->pass > 1u ? g_screen.count.previous : 0u;
-    const uint64_t now = Now();
-    if (!UiProgressDue(g_screen.progress_drawn_once, g_screen.progress_drawn, now, step_began)) {
-        return;
-    }
-    progress->elapsed_ns = now - g_screen.progress_began;
-    UiFrame frame = Frame();
-    UiComposeProgress(&frame, progress);
-    Present();
-    g_screen.progress_drawn = now;
-    g_screen.progress_drawn_once = true;
+    UiStartState chosen;
+    (void)ScreensStart(&BACKEND, info, state, &chosen);
 }
 
 void ScreenProgressBegin(const char *heading, const char *folder, uint32_t steps) {
-    memset(&g_screen.progress, 0, sizeof(g_screen.progress));
-    g_screen.progress.heading = heading;
-    g_screen.progress.folder = folder;
-    g_screen.progress.steps = steps;
-    g_screen.progress.padless = true;
-    UiProgressCountReset(&g_screen.count);
-    g_screen.progress_began = Now();
-    g_screen.progress_drawn_once = false;
-    g_screen.progress_on = ScreenIsUp();
-    if (g_screen.progress_on) {
-        ReportNote("running screen: the mod runs on the game's one thread, so the screen is drawn "
-                   "between cases only, and a long case leaves it still");
-    }
+    ScreensProgressBegin(&BACKEND, heading, folder, steps, false, false);
 }
 
 void ScreenProgressStep(uint32_t step, const char *name, bool timed) {
-    if (!g_screen.progress_on) {
-        return;
-    }
-    g_screen.progress.step = step;
-    g_screen.progress.step_name = name;
-    g_screen.progress.passes = timed ? PERF_WARMUPS + PERF_REHEARSALS + 1u : 0u;
-    g_screen.progress.suite = NULL;
-    g_screen.progress.name = NULL;
-    UiProgressCountReset(&g_screen.count);
-    ProgressDraw(true);
+    ScreensProgressStep(step, name, timed);
 }
 
 void ScreenProgressWatch(const char *suite, const char *name, bool started) {
-    if (!g_screen.progress_on) {
-        return;
-    }
-    UiProgressCountCase(&g_screen.count, PerfPassNumber(), started);
-    g_screen.progress.suite = suite;
-    g_screen.progress.name = name;
-    ProgressDraw(false);
+    ScreensProgressWatch(suite, name, started);
 }
 
 void ScreenProgressEnd(void) {
-    g_screen.progress_on = false;
+    ScreensProgressEnd();
 }
 
 void ScreenResults(const char *heading) {
-    if (!ScreenIsUp()) {
-        return;
-    }
-    // What the run recorded, and the count the report's own summary carries, so a store that ran
-    // out is said to have: as the plain program indexes its run (ViewerIndexRun).
-    static UiRun run;
-    size_t count = 0;
-    const ReportRecord *const records = ReportRecords(&count);
-    UiRunIndex(&run, records, (uint32_t)count,
-               (uint32_t)(ReportPassed() + ReportFailed() + ReportSkipped() + ReportCrashed()));
-    run.heading = heading;
-    UiState state = UiStart(&run);
-    state.padless = true;
-    const uint64_t opened = Now();
-    for (;;) {
-        const uint64_t elapsed = Now() - opened;
-        if (UiLeavesUnattended(elapsed, false)) {
-            return;
-        }
-        UiFrame frame = Frame();
-        UiCompose(&frame, &run, state, NULL);
-        UiComposeCountdown(&frame, UiUnattendedSecondsLeft(elapsed, false), true);
-        Present();
-        const uint64_t into = (Now() - opened) % SECOND_NANOSECONDS;
-        svcSleepThread((s64)(SECOND_NANOSECONDS - into));
-    }
+    (void)ScreensResults(&BACKEND, ScreensIndexRun(heading));
 }
