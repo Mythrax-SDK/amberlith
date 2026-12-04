@@ -106,10 +106,27 @@ pass. A console's run of the case gives the reference.
 | host | `clock_gettime(CLOCK_MONOTONIC)` | counter | 1000000000 | 1 | POSIX's nanoseconds; Linux's `clock_getres`, 1 ns with high-resolution timers (time(7)) |
 | host | `clock_gettime(CLOCK_REALTIME)` | counter | 1000000000 | 1 | the same |
 | host | `time()` | date | 1 | 1 | POSIX |
+| console | `CNTPCT_EL0`, first | counter | 19200000 | 1 | libnx's `armTicksToNs`, 625/12 ns a tick (`switch/arm/counter.h`); `CNTFRQ_EL0` reports it |
+| console | `svcGetSystemTick` | counter | 19200000 | 1 | the same tick (`switch/kernel/svc.h`) |
+| console | `clock_gettime(CLOCK_MONOTONIC)` | counter | 1000000000 | 52 | libnx's clock_gettime, the tick since the start cut to 52 ns, its `nsec_clockres` (`nx/source/runtime/newlib.c`) |
+| console | `clock_gettime(CLOCK_REALTIME)` | counter | 1000000000 | 52 | the same, from the date at the start |
+| console | `nn::time::StandardUserSystemClock::GetCurrentTime` | date | 1 | 1 | nn::time's PosixTime; through the SDK's function, which a machine that answers nn::time in a game's code answers, and the IPC mode's own code asks of time:u |
+| console | `nn::time::StandardSteadyClock::GetCurrentTimePoint` | date | 1 | 1 | the steady clock's time point, in seconds (`switch/services/time.h`) |
+| console | `time()` | date | 1 | 1 | POSIX |
+| console | vi's vsync event, the beat | | no reference | | no public document read gives the panel's or the dock's refresh to its digits: its blanks' rate and the counters' rates against them are unreferenced until a console's run |
 
 The host has no display: its counters are judged against each other and the date, not against a vertical blank.
 
+On the console, the hooks mode starts without libnx's time: its `clock_gettime(CLOCK_REALTIME)` and `time()` then
+count from the start, not from 1970 ([The hooks mode](../Hooks.md)). The family judges how a clock moves, not where
+it stands, so they pass either way; their lines show the value.
+
 ## What the machines answered
 
+- **ScarletNX** (main 705f4ace1f, the NRO recompiled at -O0, headless, hooks mode, no FPS limit): every case passes
+  or is unreferenced, and the unreferenced ones show a defect: vi's vsync event comes 1000.0114 times a second (a
+  blank 19199.8 ticks of `CNTPCT_EL0`, 120 of them in 0.12 s) where a console's display refreshes about 60 times. The
+  counters agree within a part in a million, `CNTFRQ_EL0` reports 19200000, `CNTPCT_EL0` and libnx's clocks move by
+  their steps, nanosleep ends 13 to 18 us late, and nn::time's user and steady clocks move a second a second.
 - **The host** (glibc 2.43, Linux 6.18): every case passes. The two clocks move by 20 to 110 ns a read, one apart in
   their greatest common divisor; they agree to the nanosecond over two seconds; nanosleep ends about 60 us late.
