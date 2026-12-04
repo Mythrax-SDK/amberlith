@@ -3,7 +3,8 @@
 
 // The PS2's frontend (docs/Frontends.md, docs/PS2.md): the engine as the DS runs it, from the
 // memory card's mc0:/AMBERLITH, with the PS2's steps: the judge, then the libc family's suites, the
-// C library (ps2sdk's newlib) and its threads and clock. No screens to choose from: the screen says
+// C library (ps2sdk's newlib) and its threads and clock, then the clocks family over the EE's time
+// sources (platform_ps2.c). No screens to choose from: the screen says
 // which step runs, and a run leaves when its report is closed, whatever the mode file says. Where
 // the card takes no file, as in an emulator with no card, the report is on the serial port alone.
 
@@ -30,10 +31,11 @@ static void RunSupportSteps(void) {
     RunSupportSettle();
 }
 
-// The references of the suites the PS2 runs, the libc family's: the others judge suites it has
-// not.
+// The references of the suites the PS2 runs, the libc and clocks families': the others judge suites
+// it has not.
 static void RunReferenceSteps(void) {
     RunReferenceLibc();
+    RunReferenceClocks();
 }
 
 // The judge first and always, as on every frontend; then the C library's cases. The socket suite
@@ -44,6 +46,7 @@ static const RunnerStep STEPS[] = {
     { "reference", RunReferenceSteps, 0, false, false },
     { "libc", RunLibc, MODE_FAMILY_LIBC, false, true },
     { "system", RunSystem, MODE_FAMILY_LIBC, false, true },
+    { "clocks", RunClocks, MODE_FAMILY_CLOCKS, false, true },
 };
 
 static struct {
@@ -59,7 +62,7 @@ static struct {
         .hash = AMBERLITH_HASH,
         .steps = STEPS,
         .step_count = sizeof(STEPS) / sizeof(STEPS[0]),
-        .present = (uint32_t)MODE_FAMILY_LIBC,
+        .present = (uint32_t)(MODE_FAMILY_LIBC | MODE_FAMILY_CLOCKS),
         .asked = 0u,
     },
 };
