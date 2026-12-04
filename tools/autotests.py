@@ -19,7 +19,8 @@ its folder at {root}/app_home, the files it reads beside it, as the PS3's /app_h
 --output-prefix, an emulator that prints the guest's console among its own lines (xspe's "tty: ") gives the lines
 that start with it, without it. Everything the emulator printed is kept in the program's folder under --work, as
 emulator.log. The output is compared with the program's .expected as that runner does: text, with CRLF read as LF;
-ps2autotests' output ends at its "-- TEST END" line. A program's line is a pass when the two are the same, a fail
+ps2autotests' output runs from its "-- TEST BEGIN" line to its "-- TEST END" line, as gentest.py cuts what the
+loader printed around it. A program's line is a pass when the two are the same, a fail
 with the first line that differs when they are not, and a crash with the reason when the emulator did not start,
 ended with an error or a signal before the program finished, or was stopped at --timeout (default 60): never a skip.
 
@@ -30,9 +31,10 @@ where it is documented), and one with any other difference is a plain fail namin
 
 --report writes Amberlith's report lines (docs/Report.md), one case a program, its suite the SUITE, its name the
 program's path in the suite, judged exactly against the console's own output ("expected_from":"console"), then the
-summary, whose "known" counts the known failures among the failed. --recomp writes the run as recomp-run/1 for RecompReady, with --project (default xspe), --build-kind
-(main, pr, nightly or release; default main), --build-commit, --pr, --tag, --machine-key, --machine-kind (default pc)
-and --machine-cpu describing the emulator's build and the machine.
+summary, whose "known" counts the known failures among the failed. --recomp writes the run as recomp-run/1 for
+RecompReady, with --project (default xspe), --build-kind (main, pr, nightly or release; default main),
+--build-commit, --pr, --tag, --machine-key, --machine-kind (default pc) and --machine-cpu describing the emulator's
+build and the machine.
 
 Each suite holds its programs beside their .expected (ps2autotests' an .elf for the EE or an .irx for the IOP);
 --programs takes them from another folder laid out as the suite's tests/, as one built from its sources would be.
@@ -94,7 +96,7 @@ PS3_PROGRAMS = (
     ("tests/rsx/methods_sce_driver", "file"),
 )
 
-PS2_END = "-- TEST END"
+PS2_BEGIN, PS2_END = "-- TEST BEGIN", "-- TEST END"
 
 # Where the known differences below are documented: xspe registers these programs as failures it expects, each with
 # its reason, at this commit of its main
@@ -289,9 +291,11 @@ def run_one(name, rel, program, expected, where, template, work, seconds, prefix
     if name == "ps2autotests":
         if PS2_END not in got_text:
             return "crash", f"the program's output has no {PS2_END!r} line (exit {proc.returncode})", None
-        # what the program printed up to the end of its last line, as gentest.py reads it
+        # from the begin line to the end line, as gentest.py cuts the loader's lines around them
         end = got_text.find("\n", got_text.index(PS2_END))
         got_text = got_text[: end + 1] if end >= 0 else got_text + "\n"
+        begin = got_text.find(PS2_BEGIN)
+        got_text = got_text[begin:] if begin >= 0 else got_text
         want = want if want.endswith("\n") else want + "\n"
     if got_text == want:
         return "pass", "", None
