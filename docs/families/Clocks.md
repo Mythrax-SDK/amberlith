@@ -115,6 +115,12 @@ pass. A console's run of the case gives the reference.
 | console | `time()` | date | 1 | 1 | POSIX |
 | console | vi's vsync event, the beat | | no reference | | no public document read gives the panel's or the dock's refresh to its digits: its blanks' rate and the counters' rates against them are unreferenced until a console's run |
 
+| GBA | timers 0 and 1 chained at the system clock, first | counter, 32 bits | 16777216 | 1 | GBATEK: the system clock, 2^24 Hz; a timer counts up by one a tick of its prescaler |
+| GBA | timer 2 at a 64th of the system clock | counter, 16 bits | 262144 | 1 | the same |
+| GBA | timer 3 at a 1024th of the system clock | counter, 16 bits | 16384 | 1 | the same |
+| GBA | `clock_gettime(CLOCK_MONOTONIC)`, `time()` | | | | devkitARM's newlib answers ENOSYS: unavailable |
+| GBA | DISPSTAT's V-Blank flag, the beat | | 2^24 / 280896, 59.7275 | | GBATEK: a frame is 280896 cycles |
+
 The host has no display: its counters are judged against each other and the date, not against a vertical blank.
 
 On the console, the hooks mode starts without libnx's time: its `clock_gettime(CLOCK_REALTIME)` and `time()` then
@@ -128,5 +134,8 @@ it stands, so they pass either way; their lines show the value.
   blank 19199.8 ticks of `CNTPCT_EL0`, 120 of them in 0.12 s) where a console's display refreshes about 60 times. The
   counters agree within a part in a million, `CNTFRQ_EL0` reports 19200000, `CNTPCT_EL0` and libnx's clocks move by
   their steps, nanosleep ends 13 to 18 us late, and nn::time's user and steady clocks move a second a second.
+- **mGBA 0.10.5** (the GBA ROM): every case it can ask passes: the blanks come 59.7274 times a second (-1.5 parts in a
+  million), and the three timers count their rates within 10 parts; the C library's clock, nanosleep and `time()`
+  answer ENOSYS, so their cases skip as `unavailable`.
 - **The host** (glibc 2.43, Linux 6.18): every case passes. The two clocks move by 20 to 110 ns a read, one apart in
   their greatest common divisor; they agree to the nanosecond over two seconds; nanosleep ends about 60 us late.
