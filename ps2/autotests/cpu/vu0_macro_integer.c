@@ -55,13 +55,13 @@ static void setup_vi_constants(void) {
     asm volatile ( \
         "lui $8, %0\n" \
         "ori $8, $8, %1\n" \
-        "ctc2 $8, " #reg "\n" \
+        "ctc2 $8, $" #reg "\n" \
         : : "K"(((i) >> 16) & 0xFFFF), "K"((i) & 0xFFFF) : "$8" \
     )
 #define SET_VI_M(reg, m, lane) \
     SET_VI(reg, (u16)(((u8 *)m - (u8 *)vu_mem0) / 16)); \
     asm volatile ( \
-        "vilwr." #lane " " #reg ", (" #reg ")\n" \
+        "vilwr." #lane " $" #reg ", ($" #reg ")\n" \
         "vnop\n" \
     )
 
@@ -69,7 +69,7 @@ static void setup_vi_constants(void) {
     do { \
         u32 x__printvi; \
         asm volatile ( \
-            "cfc2 %0, " #reg "\n" \
+            "cfc2 %0, $" #reg "\n" \
             : "=&r"(x__printvi) \
         ); \
         AtPrintf("%04x", (unsigned)x__printvi); \
@@ -80,24 +80,24 @@ static void setup_vi_constants(void) {
 
 #define VDDD(OP, id, is, it) \
     asm volatile ( \
-        #OP " " #id ", " #is ", " #it "\n" \
+        #OP " $" #id ", $" #is ", $" #it "\n" \
     )
 
 #define VZDD(OP, id, is, it) \
     asm volatile ( \
-        #OP " vi00, " #is ", " #it "\n" \
-        "vior " #id ", vi00, vi00\n" \
+        #OP " $vi00, $" #is ", $" #it "\n" \
+        "vior $" #id ", $vi00, $vi00\n" \
     )
 
 #define VDDI(OP, id, is, t) \
     asm volatile ( \
-        #OP " " #id ", " #is ", " #t "\n" \
+        #OP " $" #id ", $" #is ", " #t "\n" \
     )
 
 #define VZDI(OP, id, is, it) \
     asm volatile ( \
-        #OP " vi00, " #is ", " #it "\n" \
-        "vior " #id ", vi00, vi00\n" \
+        #OP " $vi00, $" #is ", $" #it "\n" \
+        "vior $" #id ", $vi00, $vi00\n" \
     )
 
 #define VDDD_OP_DO_III(OP, d, s, t) \

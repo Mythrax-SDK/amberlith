@@ -90,7 +90,8 @@ of them, which wrote an infinity as `NaN` and 2^64 as `18446744073709558264.00`,
 Each program is the suite's in this program's C, every asm as the suite wrote it. Where GCC 15 and the n32 ABI need it,
 and only there:
 
-- the o32 names of its temporaries are numbered (`$t6` is `$14`), since n32 has no `$t6`;
+- the o32 names of its temporaries are numbered (`$t6` is `$14`), since n32 has no `$t6`, and a VU register takes
+  the `$` GAS 2.4x wants (`$vi01`, `$vf1`), which the suite's GAS took without;
 - a block that sets `.set noreorder` is wrapped in `.set push` and `.set pop`, since the compiler's code after it
   counts on the assembler's reordering;
 - an asm that stores through a pointer clobbers memory, and a register it writes is clobbered;
