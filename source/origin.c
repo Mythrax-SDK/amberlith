@@ -19,6 +19,9 @@ static const struct {
     // The processor: the Arm ARM's pseudocode in integer arithmetic, and the lanes, flags and
     // blocks Unicorn's AArch64 agreed with; the cases it did not check say spec.
     { "cpu", REPORT_FROM_REFERENCE },
+    // A console's own suite: each program against what the console printed for it, its .expected
+    // (docs/Autotests.md)
+    { "ps2autotests", REPORT_FROM_CONSOLE },
     // A person presses what the screen asks, and the case expects that press (source/padref.c).
     { "pad", REPORT_FROM_SPEC },
     { "touch", REPORT_FROM_SPEC },

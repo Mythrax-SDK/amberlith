@@ -23,7 +23,8 @@ APP_HASH    := $(strip $(shell git describe --always --dirty --abbrev=7 --exclud
 # The EE's R5900 as ps2sdk's rules build every program: no small-data section, which its link
 # script has no room for
 ARCH    := -G0 -ffunction-sections -fdata-sections
-SOURCES := $(shell grep -v '^\#' source/portable.txt) ps2/platform_ps2.c ps2/frontend.c
+SOURCES := $(shell grep -v '^\#' source/portable.txt) ps2/platform_ps2.c ps2/frontend.c \
+           $(wildcard ps2/autotests/*.c ps2/autotests/cpu/*.c)
 OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(SOURCES))
 # ps2sdk's headers as the system's: C23 holds this program's code, not theirs
 CFLAGS  := -std=gnu23 -O2 -g -Wall -Wextra -Werror -Wno-unused-parameter -MMD -MP $(ARCH) -D_EE \
@@ -43,6 +44,9 @@ disc: $(BUILD)/amberlith.iso
 # Makefile says for its own
 $(BUILD)/source/fractalref.o: CFLAGS += -ffp-contract=off
 $(BUILD)/source/demo_fluidref.o: CFLAGS += -ffp-contract=off
+
+# The console's outputs the ported programs are judged against, which the assembler takes whole
+$(BUILD)/ps2/autotests/programs.o: $(wildcard ps2/autotests/expected/*/*/*.expected)
 
 # An object again when this file changes its flags
 $(BUILD)/%.o: %.c ps2.mk

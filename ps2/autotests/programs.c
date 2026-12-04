@@ -1,0 +1,48 @@
+// SPDX-FileCopyrightText: Copyright 2026 Amberlith contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The ported programs of ps2autotests and what the console printed for each, the suite's .expected
+// files as they are, in ps2/autotests/expected/ (ISC, ps2/autotests/LICENSE.md), each taken in
+// whole by the assembler and ended with a NUL.
+
+#include "autotests.h"
+
+#define AT_CONSOLE(symbol, path)                                                                   \
+    asm(".section .rodata\n"                                                                       \
+        ".balign 4\n"                                                                              \
+        ".type " #symbol ", @object\n" #symbol ":\n"                                               \
+        ".incbin \"ps2/autotests/expected/" path "\"\n"                                            \
+        ".byte 0\n"                                                                                \
+        ".size " #symbol ", . - " #symbol "\n"                                                     \
+        ".previous\n");                                                                            \
+    extern const char symbol[]
+
+AT_CONSOLE(at_cpu_ee_fpu_arithmetic, "cpu/ee_fpu/arithmetic.expected");
+AT_CONSOLE(at_cpu_ee_fpu_branch, "cpu/ee_fpu/branch.expected");
+AT_CONSOLE(at_cpu_ee_fpu_branchdelay, "cpu/ee_fpu/branchdelay.expected");
+AT_CONSOLE(at_cpu_ee_fpu_compare, "cpu/ee_fpu/compare.expected");
+AT_CONSOLE(at_cpu_ee_fpu_convert, "cpu/ee_fpu/convert.expected");
+AT_CONSOLE(at_cpu_ee_fpu_fcr, "cpu/ee_fpu/fcr.expected");
+AT_CONSOLE(at_cpu_ee_fpu_muldiv, "cpu/ee_fpu/muldiv.expected");
+AT_CONSOLE(at_cpu_ee_fpu_sqrt, "cpu/ee_fpu/sqrt.expected");
+
+void AtCpuEeFpuArithmetic(void);
+void AtCpuEeFpuBranch(void);
+void AtCpuEeFpuBranchdelay(void);
+void AtCpuEeFpuCompare(void);
+void AtCpuEeFpuConvert(void);
+void AtCpuEeFpuFcr(void);
+void AtCpuEeFpuMuldiv(void);
+void AtCpuEeFpuSqrt(void);
+
+const AtProgram AT_CPU[] = {
+    { "cpu/ee_fpu/arithmetic", AtCpuEeFpuArithmetic, at_cpu_ee_fpu_arithmetic, true },
+    { "cpu/ee_fpu/branch", AtCpuEeFpuBranch, at_cpu_ee_fpu_branch, false },
+    { "cpu/ee_fpu/branchdelay", AtCpuEeFpuBranchdelay, at_cpu_ee_fpu_branchdelay, false },
+    { "cpu/ee_fpu/compare", AtCpuEeFpuCompare, at_cpu_ee_fpu_compare, true },
+    { "cpu/ee_fpu/convert", AtCpuEeFpuConvert, at_cpu_ee_fpu_convert, true },
+    { "cpu/ee_fpu/fcr", AtCpuEeFpuFcr, at_cpu_ee_fpu_fcr, false },
+    { "cpu/ee_fpu/muldiv", AtCpuEeFpuMuldiv, at_cpu_ee_fpu_muldiv, true },
+    { "cpu/ee_fpu/sqrt", AtCpuEeFpuSqrt, at_cpu_ee_fpu_sqrt, true },
+};
+const size_t AT_CPU_COUNT = sizeof(AT_CPU) / sizeof(AT_CPU[0]);
