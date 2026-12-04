@@ -96,7 +96,7 @@ static void setup_vi_constants(void) {
 
 #define VZDI(OP, id, is, it) \
     asm volatile ( \
-        #OP " $vi0, $" #is ", $" #it "\n" \
+        #OP " $vi0, $" #is ", " #it "\n" \
         "vior $" #id ", $vi0, $vi0\n" \
     )
 
@@ -163,13 +163,15 @@ static void test_##OP(void) { \
     AtPrintf("\n"); \
 }
 
+// The suite's VDDI cases call VDDD, whose third operand is an immediate there: VDDI writes it
+// without the $ a register takes
 #define VDDI_OP_DO_III(OP, d, s, t) \
     do { \
         struct Vu0Flags flags; \
         Vu0FlagsInit(&flags); \
         SET_VI(vi1, d); \
         SET_VI(vi2, s); \
-        VDDD(OP, vi1, vi2, t); \
+        VDDI(OP, vi1, vi2, t); \
         AtPrintf("  %s %d, %d: ", #OP, (int)(s), (int)(t)); \
         PRINT_VI(vi1, false); \
         Vu0FlagsPrintChanges(&flags, true); \
@@ -181,7 +183,7 @@ static void test_##OP(void) { \
         Vu0FlagsInit(&flags); \
         SET_VI_M(vi1, d, x); \
         SET_VI_M(vi2, s, x); \
-        VDDD(OP, vi1, vi2, t); \
+        VDDI(OP, vi1, vi2, t); \
         AtPrintf("  %s %s, %s: ", #OP, #s, #t); \
         PRINT_VI(vi1, false); \
         Vu0FlagsPrintChanges(&flags, true); \
