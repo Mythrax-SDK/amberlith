@@ -97,7 +97,7 @@ static PlatformClockRead ReadCounter0(uint64_t *count, [[maybe_unused]] char *wh
 }
 
 static const PlatformClock PS1_CLOCKS[] = {
-    { "root counter 2 at an eighth of the CPU clock", PLATFORM_CLOCK_COUNTER, 64u, PS1_CLOCK, 8u,
+    { "root counter 2 at an 8th of the CPU clock", PLATFORM_CLOCK_COUNTER, 64u, PS1_CLOCK, 8u,
       "the CPU clock, 33868800 Hz, 44100 x 300h, by counter 2's prescaler of 8 (psx-spx, GPU "
       "Timings and Timers)",
       1u, PS1_STEP_FROM, ReadCounter2, nullptr, nullptr },
@@ -152,7 +152,7 @@ static const PlatformClocks PS1 = {
     .close = ClocksClose,
     .vblank_open = BlankOpen,
     .vblanks = Blanks,
-    .vblank_name = "root counter 1 set to nought at each vertical blank",
+    .vblank_name = "root counter 1's reset at each blank",
     // psx-spx gives the frame rate as "ca." two ways (59.29 and 59.826 Hz for NTSC), and which mode
     // the BIOS leaves the GPU in is not read here: no reference
     .vblank_num = 0u,
