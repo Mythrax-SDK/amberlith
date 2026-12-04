@@ -99,6 +99,17 @@ static bool FamilySkipped(const char *name) {
     return true;
 }
 
+/// Says in a note when a case's name is longer than a line keeps: the line, the catalogue and the
+/// ban list know a case by its first REPORT_KEPT_NAME - 1 characters, so a frontend whose source
+/// names make one longer gives it a shorter name.
+static void NameFits(const char *name) {
+    const size_t length = strlen(name);
+    if (length >= REPORT_KEPT_NAME) {
+        ReportNote("clocks: a case's name is %lu characters, and a line keeps %lu of them: %s",
+                   (unsigned long)length, (unsigned long)REPORT_KEPT_NAME - 1ul, name);
+    }
+}
+
 /// Starts a case, unless the family cannot run, when the case is skipped with why.
 static bool Begin(const char *name) {
     return !FamilySkipped(name) && ReportStart(SUITE, name);
@@ -221,6 +232,8 @@ static void Steps(size_t index) {
         snprintf(step_name, sizeof(step_name), "%s moves by a step no document gives yet",
                  source->name);
     }
+    NameFits(back_name);
+    NameFits(step_name);
     ClocksSteps steps = { 0 };
     bool read = false;
     if (Begin(back_name)) {
@@ -496,6 +509,7 @@ static void Blank(void) {
         snprintf(name, sizeof(name), "%s comes at a rate no document gives yet, timed by %s",
                  machine->vblank_name, SourceAt(0)->name);
     }
+    NameFits(name);
     if (FamilySkipped(name)) {
         return;
     }
@@ -535,6 +549,7 @@ static void Rate(size_t index) {
         snprintf(name, sizeof(name), "%s counts at a rate no document gives yet against %s",
                  source->name, machine->vblank_name);
     }
+    NameFits(name);
     if (!StretchHad(name, index)) {
         return;
     }
@@ -568,6 +583,7 @@ static void Reported(size_t index) {
         snprintf(name, sizeof(name), "%s reports %s's rate, which no document gives yet",
                  source->reported_by, source->name);
     }
+    NameFits(name);
     if (!Begin(name)) {
         return;
     }
@@ -599,6 +615,7 @@ static void Agree(size_t index) {
     char name[160];
     snprintf(name, sizeof(name), "%s agrees with %s over the stretch", source->name,
              SourceAt(0)->name);
+    NameFits(name);
     if (!StretchHad(name, index)) {
         return;
     }
@@ -628,6 +645,7 @@ static void Nap(uint32_t ms) {
              "nanosleep of %lu ms never ends early and ends within %lu ms of it, timed by %s",
              (unsigned long)ms, (unsigned long)(CLOCKS_SLEEP_LATE_NS / 1000000u),
              SourceAt(0)->name);
+    NameFits(name);
     if (!Begin(name)) {
         return;
     }
@@ -674,6 +692,7 @@ static void Date(size_t index) {
     char name[160];
     snprintf(name, sizeof(name), "%s moves one second at a time, as %s's seconds go", source->name,
              SourceAt(0)->name);
+    NameFits(name);
     if (!Begin(name)) {
         return;
     }
