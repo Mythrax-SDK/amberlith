@@ -159,11 +159,13 @@ it stands, so they pass either way; their lines show the value.
 
 ## What the machines answered
 
-- **ScarletNX** (main 705f4ace1f, the CI's NRO recompiled at -O0, headless, hooks mode, no FPS limit): every case passes
-  or is unreferenced, and the unreferenced ones show a defect: vi's vsync event comes 999.99 times a second (a blank
-  19200.2 ticks of `CNTPCT_EL0`, 120 of them in 0.12 s) where a console's display refreshes about 60 times. The
-  counters agree within a part in a million, `CNTFRQ_EL0` reports 19200000, `CNTPCT_EL0` and libnx's clocks move by
-  their steps, nanosleep ends 13 to 18 us late, and nn::time's user and steady clocks move a second a second.
+- **ScarletNX** (main 705f4ace1f, the CI's NRO recompiled at -O0, headless, hooks mode): every case passes or is
+  unreferenced. With no FPS limit (`--fps-limit=0`, which every run for a time or a verdict passes) vi's vsync event
+  comes 999.99 times a second, a blank 19200.2 ticks of `CNTPCT_EL0`: ScarletNX paces its vsync at 1000 a second
+  then (`VI_NO_LIMIT_VSYNC_HZ`), so a run that reads the blanks' rate gives `--fps-limit=game`, where they come
+  60.0000 times a second. The counters agree within a part in a million, `CNTFRQ_EL0` reports 19200000,
+  `CNTPCT_EL0` and libnx's clocks move by their steps, nanosleep ends 13 to 18 us late, and nn::time's user and
+  steady clocks move a second a second.
 - **xspe** (main 8aa7b1d with #35, the PS3's kit, `--no-gpu`; a build whose steps leave the judge out, for time): in
   its deterministic mode the time base counts 0.551 s while lv2's clocks, the date and the blanks count 2.000, so
   every case that sets the time base beside another fails, nanosleep ends after about a microsecond of it, and two
