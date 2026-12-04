@@ -33,6 +33,7 @@ static const struct {
     { "nvn", MODE_FAMILY_NVN },
     { "music", MODE_FAMILY_MUSIC },
     { "libc", MODE_FAMILY_LIBC },
+    { "clocks", MODE_FAMILY_CLOCKS },
     { "jni", MODE_FAMILY_JNI },
     { "framework", MODE_FAMILY_FRAMEWORK },
 };
@@ -1017,6 +1018,7 @@ size_t ModeKey(char *out, size_t out_size, const RunMode *mode) {
         { mode->all, "all" },
         { (mode->families_named & MODE_FAMILY_AUDIO) != 0u, "audio" },
         { shape_off[WIMSY_SHAPE_BINDS], shape_words[WIMSY_SHAPE_BINDS] },
+        { (mode->families_named & MODE_FAMILY_CLOCKS) != 0u, "clocks" },
         { (mode->families_named & MODE_FAMILY_CPU) != 0u, "cpu" },
         { shape_off[WIMSY_SHAPE_CROWD], shape_words[WIMSY_SHAPE_CROWD] },
         { (mode->families_named & MODE_FAMILY_DEMO) != 0u, "demo" },

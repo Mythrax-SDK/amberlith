@@ -235,7 +235,7 @@ A suite is one `Run<Suite>` function with no arguments; its lines carry the suit
 - `source/origin.c`: the suite's row, where its answers come from;
 - `source/ui.c`, `FAMILIES`, and `source/tests/t_screens.c`, `SUITES`: the same row in both, its family on the
   screens; `tools/test_ui_families.py` fails host-run when a step has no row there. Under `SUITES`, the case "every
-  suite a run reports is shown under its own family" holds the table to a count (`count == 120u`): raise it by one.
+  suite a run reports is shown under its own family" holds the table to a count (`count == 122u`): raise it by one.
   The screens' index holds `UI_MAX_GROUPS` suites (`source/ui.h`, 128);
 - `docs/Roadmap.md`: its row, with its tier and what a failure points at, in the order it runs. The libc family and
   Android's have no rows there yet, so their suites take none;
