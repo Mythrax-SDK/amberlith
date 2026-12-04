@@ -4,7 +4,8 @@
 
 // ps2autotests' tests/cpu/vu0_macro/transfer.cpp (97469ff) in this program's C (docs/Autotests.md,
 // "The port"): its u128 registers slots (ee.h says why), loaded into $12 with lq before the suite's
-// instructions and stored back with sq after them; the o32 $t0 and $t6 numbered $8 and $14. The
+// instructions and stored back with sq after them; the o32 $t0 and $t6 numbered $8 and $14; a VI
+// register $vi1 where the suite's GAS took vi01, its name printed as the suite printed it. The
 // suite's notice is in ps2/autotests/LICENSE.md.
 
 #include <stdio.h>
@@ -52,7 +53,7 @@ static AtReg WRITE_BUFFER[3];
                      : "$12", "$14", "memory");                                                    \
     } while (false)
 
-#define TEST_CTC2(reg)                                                                             \
+#define TEST_CTC2(name, reg)                                                                             \
     do {                                                                                           \
         u32 x__printvi;                                                                            \
         asm volatile("addiu $8, $0, -1\n"                                                          \
@@ -64,7 +65,7 @@ static AtReg WRITE_BUFFER[3];
                      : "=r"(x__printvi)                                                            \
                      :                                                                             \
                      : "$8");                                                                      \
-        AtPrintf("ctc2 -> " #reg ": %08x\n", (unsigned)x__printvi);                                \
+        AtPrintf("ctc2 -> " #name ": %08x\n", (unsigned)x__printvi);                                \
     } while (false)
 
 static void test_cfc2(void) {
@@ -102,25 +103,25 @@ static void test_cfc2(void) {
 }
 
 static void test_ctc2(void) {
-    TEST_CTC2(vi00);
-    TEST_CTC2(vi01);
+    TEST_CTC2(vi00, vi0);
+    TEST_CTC2(vi01, vi1);
     // Assuming the same for vi02 -> vi15
-    TEST_CTC2(vi16); // Status flag
-    TEST_CTC2(vi17); // MAC flag
-    TEST_CTC2(vi18); // Clipping flag
-    TEST_CTC2(vi19); // Reserved
-    TEST_CTC2(vi20); // R
-    TEST_CTC2(vi21); // I
-    TEST_CTC2(vi22); // Q
-    TEST_CTC2(vi23); // Reserved
-    TEST_CTC2(vi24); // Reserved
-    TEST_CTC2(vi25); // Reserved
-    // TEST_CTC2(vi26);    //TPC - Not printed because it always changes
-    TEST_CTC2(vi27); // CMSAR0
-    TEST_CTC2(vi28); // FBRST
-    TEST_CTC2(vi29); // VPU-STAT
-    // TEST_CTC2(vi30);    //Reserved - Not printed because it always changes
-    TEST_CTC2(vi31); // CMSAR1
+    TEST_CTC2(vi16, vi16); // Status flag
+    TEST_CTC2(vi17, vi17); // MAC flag
+    TEST_CTC2(vi18, vi18); // Clipping flag
+    TEST_CTC2(vi19, vi19); // Reserved
+    TEST_CTC2(vi20, vi20); // R
+    TEST_CTC2(vi21, vi21); // I
+    TEST_CTC2(vi22, vi22); // Q
+    TEST_CTC2(vi23, vi23); // Reserved
+    TEST_CTC2(vi24, vi24); // Reserved
+    TEST_CTC2(vi25, vi25); // Reserved
+    // TEST_CTC2(vi26, vi26);    //TPC - Not printed because it always changes
+    TEST_CTC2(vi27, vi27); // CMSAR0
+    TEST_CTC2(vi28, vi28); // FBRST
+    TEST_CTC2(vi29, vi29); // VPU-STAT
+    // TEST_CTC2(vi30, vi30);    //Reserved - Not printed because it always changes
+    TEST_CTC2(vi31, vi31); // CMSAR1
 }
 
 static void test_cfc2_tpc(void) {
@@ -134,7 +135,7 @@ static void test_cfc2_tpc(void) {
     u32 tpc = 0;
     asm volatile("vcallms 0\n"
                  "vnop\n"
-                 "cfc2.i $0, $vi01\n"
+                 "cfc2.i $0, $vi1\n"
                  "cfc2 %0, $vi26\n"
                  "sync\n"
                  : "+&r"(tpc)
