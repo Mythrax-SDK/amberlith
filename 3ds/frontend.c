@@ -27,7 +27,8 @@ static void RunSupportSteps(void) {
     RunSupportSettle();
 }
 
-// The judge first and always, as on every frontend; then the C library's cases.
+// The judge first and always, as on every frontend; then the C library's cases, then the clocks
+// family over the 3DS's time sources (platform_3ds.c).
 static const RunnerStep STEPS[] = {
     { "selfcheck", RunSelfcheck, 0, false, false },
     { "support", RunSupportSteps, 0, false, false },
@@ -35,6 +36,7 @@ static const RunnerStep STEPS[] = {
     { "libc", RunLibc, MODE_FAMILY_LIBC, false, true },
     { "system", RunSystem, MODE_FAMILY_LIBC, false, true },
     { "socket", RunSocket, MODE_FAMILY_LIBC, false, true },
+    { "clocks", RunClocks, MODE_FAMILY_CLOCKS, false, true },
 };
 
 static struct {
@@ -48,7 +50,7 @@ static struct {
         .hash = AMBERLITH_HASH,
         .steps = STEPS,
         .step_count = sizeof(STEPS) / sizeof(STEPS[0]),
-        .present = (uint32_t)MODE_FAMILY_LIBC,
+        .present = (uint32_t)(MODE_FAMILY_LIBC | MODE_FAMILY_CLOCKS),
         .asked = 0u,
     },
 };
