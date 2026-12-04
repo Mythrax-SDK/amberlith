@@ -146,7 +146,10 @@ pass. A console's run of the case gives the reference.
 | GBA | `clock_gettime(CLOCK_MONOTONIC)`, `time()` | | | | devkitARM's newlib answers ENOSYS: unavailable |
 | GBA | DISPSTAT's V-Blank flag, the beat | | 2^24 / 280896, 59.7275 | | GBATEK: a frame is 280896 cycles |
 
-The host has no display: its counters are judged against each other and the date, not against a vertical blank.
+The host has no display: its counters are judged against each other and the date, not against a vertical blank. The
+Vita lists none yet: VitaSDK's headers give no unit for `sceKernelGetProcessTimeWide` or `sceRtcGetCurrentTick` (the
+second's rate only reported, by `sceRtcGetTickResolution`), so it has no first source with a documented rate.
+Android, the Switch 2 build and the mod list none either.
 
 On the console, the hooks mode starts without libnx's time: its `clock_gettime(CLOCK_REALTIME)` and `time()` then
 count from the start, not from 1970 ([The hooks mode](../Hooks.md)). The family judges how a clock moves, not where
@@ -154,9 +157,9 @@ it stands, so they pass either way; their lines show the value.
 
 ## What the machines answered
 
-- **ScarletNX** (main 705f4ace1f, the NRO recompiled at -O0, headless, hooks mode, no FPS limit): every case passes
-  or is unreferenced, and the unreferenced ones show a defect: vi's vsync event comes 1000.0114 times a second (a
-  blank 19199.8 ticks of `CNTPCT_EL0`, 120 of them in 0.12 s) where a console's display refreshes about 60 times. The
+- **ScarletNX** (main 705f4ace1f, the CI's NRO recompiled at -O0, headless, hooks mode, no FPS limit): every case passes
+  or is unreferenced, and the unreferenced ones show a defect: vi's vsync event comes 999.99 times a second (a blank
+  19200.2 ticks of `CNTPCT_EL0`, 120 of them in 0.12 s) where a console's display refreshes about 60 times. The
   counters agree within a part in a million, `CNTFRQ_EL0` reports 19200000, `CNTPCT_EL0` and libnx's clocks move by
   their steps, nanosleep ends 13 to 18 us late, and nn::time's user and steady clocks move a second a second.
 - **xspe** (main 8aa7b1d with #35, the PS3's kit, `--no-gpu`; a build whose steps leave the judge out, for time): in
@@ -166,6 +169,16 @@ it stands, so they pass either way; their lines show the value.
   mode: the blanks come 60.000 times a second of lv2's time where the video mode says 59.94, lv2's clocks and the time
   base differ by 642 parts in a million, and `sys_timer_usleep` of 1 ms ends at once and of 5 and 20 ms early by
   the time base. `sys_time_get_timebase_frequency` reports 79800000 in both.
+- **xspe's PS2 kit** (main 2bc781f4, the CI's ELF, `--headless --no-gpu`): two runs in its deterministic mode give
+  the same lines. The GS's VSINT comes 59.9404 times a second (+6.4 parts in a million) and timers 1 and 0 count their
+  rates. Three defects show: timer 0 moves 274 counts at a time or more where it counts one a cycle of the bus clock;
+  the EE core's Count never moves; and ps2sdk's `GetTimerSystemTime`, the C library's clocks over it and `time()` run
+  2.5% slow against the timers and the blanks.
+- **xspe's PS1 kit** (main 2bc781f4, the CI's EXE, side-loaded): two deterministic runs give the same lines; root
+  counters 2 and 0 agree within a part in a million. Root counter 0 moves in steps whose greatest common divisor is 2,
+  the kit's two cycles an instruction, where it counts every cycle; and counter 1 is set to nought 119.63 times a
+  second, twice a frame, which the family does not judge (its rate is unreferenced) and the kit or a console would
+  settle.
 - **melonDS 1.1** (the NDS, no card): every case it can ask passes: the blanks come 59.8261 times a second (+0.1 parts
   in a million), the tick and the timers count their rates within a part, nanosleep ends about 20 us late, `time()`
   moves with the tick. A first run without `tickInit` found calico's tick standing still until the first sleep.
