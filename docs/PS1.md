@@ -62,8 +62,10 @@ library alone (newlib) ([libc](families/Libc.md)), and the clocks family ([clock
 2 at an eighth of the CPU clock, kept to 64 bits, and root counter 0 at the CPU clock, counted against counter 1,
 which counts the lines and which the vertical blank sets to nought; the counters' modes are put back after. Last,
 ps1tests: the ported programs of ps1-tests, a console's own suite, each judged against what a console printed for it
-([The port](Autotests.md#the-port)); they write the DMA's and the GPU's registers, and DPCR is put back after. The
-mode `quick libc clocks cpu`, compiled in. No system suite: the PS1 has no threads, and the C library no clock. No
+([The port](Autotests.md#the-port)); they write the DMA's, the GPU's and the SPU's registers and the sound RAM, turn
+the coprocessors' bits in SR off and on, and two of them point the exception vector at `0x80000080` to a handler of
+their own; each puts back what it changed ([ps1-tests on the PS1](Autotests.md#ps1-tests-on-the-ps1)). The mode
+`quick libc clocks cpu`, compiled in. No system suite: the PS1 has no threads, and the C library no clock. No
 socket suite: it has no network.
 
 ### What fits in its memory
