@@ -137,32 +137,32 @@ static void CheckPerBlank(void) {
 static void CheckRateJudge(void) {
     char said[320];
     // The system tick over 120 blanks at 60 a second.
-    const bool tick = ClocksJudgeRate(38400000u, 38400000u, 320000.0, SIXTY, SYSTEM_TICK, said,
+    const bool tick = ClocksJudgeRate(38400000u, 1u, 38400000u, 320000.0, SIXTY, SYSTEM_TICK, said,
                                       sizeof(said)) == CLOCKS_PASS &&
                       strstr(said, "19200000.0 a second, +0.0 parts in a million") != NULL;
     // The time base at 80 MHz, the round number an emulator might take for 79.8, against NTSC
     // blanks: 2506 parts fast. 79.8 MHz itself passes.
     const double ntsc_blank = 79800000.0 * 1001.0 / 60000.0;
     const uint64_t first = (uint64_t)(ntsc_blank * 120.0);
-    const bool eighty = ClocksJudgeRate((uint64_t)(80000000.0 * 120.0 * 1001.0 / 60000.0), first,
-                                        ntsc_blank, NTSC, TIME_BASE, said,
+    const uint64_t at_eighty = (uint64_t)(80000000.0 * 120.0 * 1001.0 / 60000.0);
+    const bool eighty = ClocksJudgeRate(at_eighty, 1u, first, ntsc_blank, NTSC, TIME_BASE, said,
                                         sizeof(said)) == CLOCKS_FAIL &&
                         strstr(said, "+2506.3 parts in a million from the documented 79800000") !=
                             NULL;
-    const bool right = ClocksJudgeRate(first, first, ntsc_blank, NTSC, TIME_BASE, said,
+    const bool right = ClocksJudgeRate(first, 1u, first, ntsc_blank, NTSC, TIME_BASE, said,
                                        sizeof(said)) == CLOCKS_PASS;
     // 400 parts slow passes, 600 fails.
-    const bool near = ClocksJudgeRate(38384640u, 38400000u, 320000.0, SIXTY, SYSTEM_TICK, said,
+    const bool near = ClocksJudgeRate(38384640u, 1u, 38400000u, 320000.0, SIXTY, SYSTEM_TICK, said,
                                       sizeof(said)) == CLOCKS_PASS &&
-                      ClocksJudgeRate(38376960u, 38400000u, 320000.0, SIXTY, SYSTEM_TICK, said,
+                      ClocksJudgeRate(38376960u, 1u, 38400000u, 320000.0, SIXTY, SYSTEM_TICK, said,
                                       sizeof(said)) == CLOCKS_FAIL;
     // No rate for the source, or for the blanks: the value, unreferenced.
-    const bool unknown = ClocksJudgeRate(38400000u, 38400000u, 320000.0, SIXTY, NONE, said,
+    const bool unknown = ClocksJudgeRate(38400000u, 1u, 38400000u, 320000.0, SIXTY, NONE, said,
                                          sizeof(said)) == CLOCKS_UNREFERENCED &&
                          strstr(said, "19200000.0 a second; no document gives its rate") != NULL &&
-                         ClocksJudgeRate(38400000u, 38400000u, 320000.0, NONE, SYSTEM_TICK, said,
-                                         sizeof(said)) == CLOCKS_UNREFERENCED;
-    const bool none = ClocksJudgeRate(5u, 38400000u, 0.0, SIXTY, SYSTEM_TICK, said,
+                         ClocksJudgeRate(38400000u, 1u, 38400000u, 320000.0, NONE, SYSTEM_TICK,
+                                         said, sizeof(said)) == CLOCKS_UNREFERENCED;
+    const bool none = ClocksJudgeRate(5u, 1u, 38400000u, 0.0, SIXTY, SYSTEM_TICK, said,
                                       sizeof(said)) == CLOCKS_FAIL;
     // The beat itself: 60 a second where 59.94 is documented is 1000 parts off.
     const bool beat = ClocksJudgeVblank(320000.0, 121u, SYSTEM_TICK, SIXTY, said,
@@ -184,18 +184,18 @@ static void CheckRateJudge(void) {
 static void CheckAgreeJudge(void) {
     char said[320];
     // clock_gettime from the system tick: two seconds each.
-    const bool same = ClocksJudgeAgree(2000000000u, NANOSECONDS, 38400000u, SYSTEM_TICK, said,
-                                       sizeof(said)) == CLOCKS_PASS;
+    const bool same = ClocksJudgeAgree(2000000000u, 1u, NANOSECONDS, 38400000u, 1u, SYSTEM_TICK,
+                                       said, sizeof(said)) == CLOCKS_PASS;
     // The current time counted on a host's clock while the time base runs at 80 MHz for 79.8.
-    const bool apart = ClocksJudgeAgree(2000000000u, NANOSECONDS, 160000000u, TIME_BASE, said,
-                                        sizeof(said)) == CLOCKS_FAIL;
+    const bool apart = ClocksJudgeAgree(2000000000u, 1u, NANOSECONDS, 160000000u, 1u, TIME_BASE,
+                                        said, sizeof(said)) == CLOCKS_FAIL;
     // A host's clock while the guest's tick runs at half speed: twice the seconds.
-    const bool half = ClocksJudgeAgree(2000000000u, NANOSECONDS, 19200000u, SYSTEM_TICK, said,
-                                       sizeof(said)) == CLOCKS_FAIL &&
+    const bool half = ClocksJudgeAgree(2000000000u, 1u, NANOSECONDS, 19200000u, 1u, SYSTEM_TICK,
+                                       said, sizeof(said)) == CLOCKS_FAIL &&
                       strstr(said, "+1000000.0 parts in a million") != NULL;
-    const bool unknown = ClocksJudgeAgree(1234u, NONE, 38400000u, SYSTEM_TICK, said,
+    const bool unknown = ClocksJudgeAgree(1234u, 1u, NONE, 38400000u, 1u, SYSTEM_TICK, said,
                                           sizeof(said)) == CLOCKS_UNREFERENCED;
-    const bool still = ClocksJudgeAgree(1234u, NANOSECONDS, 0u, SYSTEM_TICK, said,
+    const bool still = ClocksJudgeAgree(1234u, 1u, NANOSECONDS, 0u, 1u, SYSTEM_TICK, said,
                                         sizeof(said)) == CLOCKS_FAIL;
     // The reported rate: CNTFRQ_EL0 at 19.2 MHz, and at the 1 GHz ARMv8.6 scales its counter to.
     const bool reported = ClocksJudgeReported(19200000u, SYSTEM_TICK, 19199990.0, said,
@@ -212,6 +212,33 @@ static void CheckAgreeJudge(void) {
                CHECK_NONE, same && apart && half && unknown && still && reported,
                "same %d, apart %d, half %d, unknown %d, still %d, reported %d; last said \"%s\"",
                same, apart, half, unknown, still, reported, said);
+}
+
+static void CheckStepBound(void) {
+    char said[320];
+    // A clock in milliseconds against the system tick over 2.005652 s: 2007 is 672.2 parts fast
+    // and one step is 498.3 of them, so it agrees; 2009, 1669.4 parts fast, does not.
+    const ClocksRate milliseconds = { 1000u, 1u };
+    const bool agree = ClocksJudgeAgree(2007u, 1u, milliseconds, 537739004u, 1u,
+                                        (ClocksRate){ 268111856u, 1u }, said,
+                                        sizeof(said)) == CLOCKS_PASS &&
+                       strstr(said, "+672.2 parts in a million, within 998.3") != NULL &&
+                       ClocksJudgeAgree(2009u, 1u, milliseconds, 537739004u, 1u,
+                                        (ClocksRate){ 268111856u, 1u }, said,
+                                        sizeof(said)) == CLOCKS_FAIL;
+    // The same clock against blanks that spanned 0.999 s of the tick: 1000 is 1001 parts fast
+    // and a step is 1000 of them; 1002 is 3003 fast.
+    const bool rate = ClocksJudgeRate(1000u, 1u, 19180800u, 320000.0, SIXTY, milliseconds, said,
+                                      sizeof(said)) == CLOCKS_PASS &&
+                      ClocksJudgeRate(1002u, 1u, 19180800u, 320000.0, SIXTY, milliseconds, said,
+                                      sizeof(said)) == CLOCKS_FAIL;
+    const bool bound = ClocksBound(2000u, 1u) == 1000.0 && ClocksBound(38400000u, 0u) > 500.0 &&
+                       ClocksBound(38400000u, 1u) < 500.1;
+    CHECK_TRUE(SUITE,
+               "clocks: a clock in coarse steps is held to 500 parts in a million and a step's "
+               "share of its count",
+               CHECK_NONE, agree && rate && bound, "agree %d, rate %d, bound %d; last said \"%s\"",
+               agree, rate, bound, said);
 }
 
 static void CheckSleepJudge(void) {
@@ -295,6 +322,7 @@ void RunReferenceClocks(void) {
     CheckPerBlank();
     CheckRateJudge();
     CheckAgreeJudge();
+    CheckStepBound();
     CheckSleepJudge();
     CheckDateJudge();
 }
