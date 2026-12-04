@@ -59,7 +59,9 @@ whatever the mode file says, as the Vita's does.
 The judge first, always; then the libc family whole: libc, the C library alone (devkitARM's newlib); system, libctru's
 threads and `clock_gettime`; socket, soc:U on loopback, brought up with a buffer of the frontend's own
 ([libc](families/Libc.md)). libctru's `pthread_key_create` answers `ENOSYS`, so the system suite's case of four threads
-and a key's destructor is a skip there, naming it. The 3DS's own suites come after these as they are written.
+and a key's destructor is a skip there, naming it. Then the clocks family ([clocks](families/Clocks.md)): the system
+tick at the ARM11's 268111856 Hz, `osGetTime` and the C library's clocks, counted against GSP's VBlank0 event, which a
+callback counts on GSP's thread. The 3DS's own suites come after these as they are written.
 
 ## Where it leaves its report
 
