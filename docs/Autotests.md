@@ -1,0 +1,50 @@
+# Consoles' own test suites
+
+## Index
+
+* [What the runner does](#what-the-runner-does)
+* [The suites](#the-suites)
+* [Running one](#running-one)
+* [What it writes](#what-it-writes)
+
+## What the runner does
+
+Some consoles have test suites of their own: programs written for the console, run on it, whose output on the console
+was saved beside them as `.expected`. `tools/autotests.py` runs such a suite under an emulator and judges each program
+by that output, as the suite's own runner does, so an emulator's run of the suite reads like any of Amberlith's
+reports and goes to RecompReady. The suite is fetched at the commit the tool pins (or read from a checkout at it), and
+nothing of it is copied into Amberlith: only the results are written.
+
+A program passes when its output is the console's: text, with CRLF read as LF, as the suites' own runners compare. It
+fails when the two differ, its line naming the first line where they part. It is a crash when the emulator did not
+start, ended on a signal or with an error before the output matched, or was stopped at the time limit: a program that
+could not be judged is never a skip.
+
+## The suites
+
+| Suite | Pinned at | Licence | Programs | Output |
+|---|---|---|---|---|
+| [ps2autotests](https://github.com/unknownbrackets/ps2autotests) | `97469ff` | ISC | 78, built from its sources with ps2dev (`--programs`) | standard output, up to its `-- TEST END` line |
+| [ps3autotests](https://github.com/RPCS3/ps3autotests) | `b5cff06` | GPL-2.0 | the 16 its `run-tests.py` runs, in the repository | the console's TTY or the `output.txt` a program writes, as `run-tests.py` says for each |
+| [pspautotests](https://github.com/hrydgard/pspautotests) | `e614d1e` | none given | 735, in the repository | standard output |
+
+Only ps2autotests' licence lets its code come into Amberlith (GPL-3.0); the other two are run where they are, until
+their authors settle it.
+
+## Running one
+
+    tools/autotests.py ps3autotests --emulator "kit --no-gpu --deterministic --tty {tty} --fs-root {root} {program}" \
+        --report ps3autotests.jsonl --recomp ps3autotests.json --build-commit <the emulator's commit>
+
+`--emulator` is the emulator's command line, its words formatted with `{program}` (the program's path), `{tty}` (a file
+for the guest's console output), `{root}` (an empty folder for the guest's files) and `{work}` (the program's folder
+under `--work`). `--only` takes the programs whose names start with its words (`cpu/`, `lv2/sys_process`);
+`--timeout` (default 60 seconds) bounds each.
+
+## What it writes
+
+`--report` writes one case a program, its suite the suite's name and its name the program's path in the suite, judged
+exactly against the console's output (`"expected_from":"console"`), then the summary ([The report](Report.md)).
+`--recomp` writes the run as RecompReady's `recomp-run/1`, its build the emulator's (`--project`, default `xspe`,
+`--build-kind`, `--build-commit`, `--pr`, `--tag`) and its machine (`--machine-key`, `--machine-kind`,
+`--machine-cpu`).
