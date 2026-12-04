@@ -63,9 +63,9 @@ In the order they run, for a machine with counters A (the first) and B, and a da
 | A moves 1 at a time | each counter | its resolution is its documented step: where two reads came within one count, the smallest step past nought; where every read took longer than a count, the greatest common divisor of the steps | exact |
 | every time source is read together over a stretch of two seconds | once | every counter was read side by side from one vertical blank's edge to the 120th after it (two seconds of A without a display); the line carries what each counted | none |
 | the vertical blank comes N times a second, timed by A | the display | the blank's length, fitted by least squares over every edge of the stretch in A's counts, is the documented rate's within 500 parts in a million | level |
-| A counts N a second against the vertical blank | each counter | its counts over the stretch, over the stretch's length in blanks (A's counts over the fitted length), at the blanks' documented rate, is its documented rate within 500 parts in a million | level |
+| A counts N a second against the vertical blank | each counter | its counts over the stretch, over the stretch's length in blanks (A's counts over the fitted length), at the blanks' documented rate, is its documented rate within 500 parts in a million and a step's share of its count | level |
 | CNTFRQ_EL0 reports A's rate | each counter with such a call | the reported rate is the documented one exactly; the line also gives the counted one | exact |
-| B agrees with A over the stretch | each counter after the first | B's seconds over the stretch, at its documented rate, are A's within 500 parts in a million | level |
+| B agrees with A over the stretch | each counter after the first | B's seconds over the stretch, at its documented rate, are A's within 500 parts in a million and both steps' shares | level |
 | nanosleep of 1, 5 and 20 ms never ends early and ends within 2 ms of it, timed by A | once each | of five tries timed by A, none ended early by more than one step of A, and the middle one ended at most 2 ms late | level |
 | D moves one second at a time, as A's seconds go | each date | watched from one change of the date to two more, each change was one second forward, and the two seconds took two of A's within 1% | level |
 
@@ -79,10 +79,12 @@ rates against the blank skip as `depends` and the rest are judged over it.
 
 ## The bounds and the waits
 
-- **500 parts in a million** for a rate and for two sources: a console's crystals are each within about a hundred of
-  their rates, and the blank's length is fitted over every edge, so a late edge moves it by a fraction of what it
-  moves the stretch end to end. A source at the wrong rate is off by far more: a time base at 80 MHz for 79.8 is 2506
-  parts fast, a blank at 60 a second for 59.94 is 1000.
+- **500 parts in a million** for a rate and for two sources, and for a source that moves in coarse steps the share
+  one step is of its count as well, since a read can fall anywhere within a step: a clock in milliseconds over two
+  seconds is held to 1000. A console's crystals are each within about a hundred of their rates, and the blank's length
+  is fitted over every edge, so a late edge moves it by a fraction of what it moves the stretch end to end. A source at
+  the wrong rate is off by far more: a time base at 80 MHz for 79.8 is 2506 parts fast, a blank at 60 a second for
+  59.94 is 1000. The step is the larger of the documented one and the one its reads showed.
 - **1%** for the date against the first source: the date is read in whole seconds, through a call that may take a
   millisecond.
 - **2 ms** for how late the middle of five sleeps may end: a kernel wakes a sleeping thread on its timer's interrupt;
@@ -179,6 +181,9 @@ it stands, so they pass either way; their lines show the value.
   the kit's two cycles an instruction, where it counts every cycle; and counter 1 is set to nought 119.63 times a
   second, twice a frame, which the family does not judge (its rate is unreferenced) and the kit or a console would
   settle.
+- **Azahar 2127.0.1** (a 3DSX whose steps leave the judge out, for time): every case it judges passes; GSP's VBlank0
+  comes 59.8312 times a second (unreferenced), and `osGetTime` and `CLOCK_REALTIME`, in milliseconds, agree with the
+  system tick at +173.7 parts in a million, inside their step's share, which this run showed the bound needs.
 - **melonDS 1.1** (the NDS, no card): every case it can ask passes: the blanks come 59.8261 times a second (+0.1 parts
   in a million), the tick and the timers count their rates within a part, nanosleep ends about 20 us late, `time()`
   moves with the tick. A first run without `tickInit` found calico's tick standing still until the first sleep.

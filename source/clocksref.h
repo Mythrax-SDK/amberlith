@@ -22,6 +22,11 @@ extern "C" {
 /// parts fast, a beat of 60 a second for 59.94 is 1000).
 #define CLOCKS_RATE_PPM 500u
 
+/// The bound a count of @p counted is held to, in parts in a million, when each of its reads can be
+/// off by @p quantum counts, its step: CLOCKS_RATE_PPM and the share one step is of the count. A
+/// clock in milliseconds over two seconds is a step 500 parts off by where its reads fall.
+double ClocksBound(uint64_t counted, uint64_t quantum);
+
 /// The most vertical blanks whose edges the beat's length is fitted over.
 #define CLOCKS_EDGES_MAX 128u
 
@@ -95,22 +100,24 @@ ClocksVerdict ClocksJudgeStep(const ClocksSteps *steps, uint64_t documented, cha
 /// moves the line far less than it moves the last edge alone. Nought for fewer than two edges.
 double ClocksPerBlank(const uint64_t at_edge[], const uint32_t edge[], uint32_t count);
 
-/// A source that counted @p counted while the first counted @p first_counted, over a stretch of
-/// vertical blanks @p per_blank counts of the first long that come at @p beat a second, counts
-/// the @p documented rate within CLOCKS_RATE_PPM. Unreferenced when the beat or the source has
-/// no rate a document gives.
-ClocksVerdict ClocksJudgeRate(uint64_t counted, uint64_t first_counted, double per_blank,
-                              ClocksRate beat, ClocksRate documented, char *out, size_t out_size);
+/// A source that counted @p counted in steps of @p quantum while the first counted
+/// @p first_counted, over a stretch of vertical blanks @p per_blank counts of the first long that
+/// come at @p beat a second, counts the @p documented rate within ClocksBound. Unreferenced when
+/// the beat or the source has no rate a document gives.
+ClocksVerdict ClocksJudgeRate(uint64_t counted, uint64_t quantum, uint64_t first_counted,
+                              double per_blank, ClocksRate beat, ClocksRate documented, char *out,
+                              size_t out_size);
 
 /// Vertical blanks @p per_blank counts of the first source long, at @p first_rate, come at
 /// @p beat a second within CLOCKS_RATE_PPM.
 ClocksVerdict ClocksJudgeVblank(double per_blank, uint32_t edges, ClocksRate first_rate,
                                 ClocksRate beat, char *out, size_t out_size);
 
-/// A source that counted @p counted at its @p rate and the first source that counted
-/// @p first_counted at @p first_rate over the same interval give the same seconds within
-/// CLOCKS_RATE_PPM.
-ClocksVerdict ClocksJudgeAgree(uint64_t counted, ClocksRate rate, uint64_t first_counted,
+/// A source that counted @p counted in steps of @p quantum at its @p rate and the first source
+/// that counted @p first_counted in steps of @p first_quantum at @p first_rate over the same
+/// interval give the same seconds within CLOCKS_RATE_PPM and both their steps' shares.
+ClocksVerdict ClocksJudgeAgree(uint64_t counted, uint64_t quantum, ClocksRate rate,
+                               uint64_t first_counted, uint64_t first_quantum,
                                ClocksRate first_rate, char *out, size_t out_size);
 
 /// The rate the machine reports, @p reported counts a second, is the @p documented one exactly;
