@@ -115,6 +115,11 @@ pass. A console's run of the case gives the reference.
 | console | `time()` | date | 1 | 1 | POSIX |
 | console | vi's vsync event, the beat | | no reference | | no public document read gives the panel's or the dock's refresh to its digits: its blanks' rate and the counters' rates against them are unreferenced until a console's run |
 
+| DS | calico's `tickGetCount`, first | counter | 33513982 / 64 | 1 | calico's `TICK_FREQ`, a 64th of `SYSTEM_CLOCK` (`calico/system/tick.h`); started by the family with `tickInit` |
+| DS | timers 0 and 1 chained at the bus clock | counter, 32 bits | 33513982 | 1 | calico's `SYSTEM_CLOCK`, GBATEK's DS timers; timers 2 and 3 are calico's tick's |
+| DS | `clock_gettime(CLOCK_MONOTONIC)` | | | | devkitARM's newlib answers ENOSYS: unavailable |
+| DS | `time()` | date | 1 | 1 | POSIX, over the ARM7's clock |
+| DS | DISPSTAT's V-Blank flag, the beat | | 33513982 / (6 x 355 x 263), 59.8261 | | GBATEK: 263 lines of 355 dots, a dot 6 cycles |
 | GBA | timers 0 and 1 chained at the system clock, first | counter, 32 bits | 16777216 | 1 | GBATEK: the system clock, 2^24 Hz; a timer counts up by one a tick of its prescaler |
 | GBA | timer 2 at a 64th of the system clock | counter, 16 bits | 262144 | 1 | the same |
 | GBA | timer 3 at a 1024th of the system clock | counter, 16 bits | 16384 | 1 | the same |
@@ -134,6 +139,9 @@ it stands, so they pass either way; their lines show the value.
   blank 19199.8 ticks of `CNTPCT_EL0`, 120 of them in 0.12 s) where a console's display refreshes about 60 times. The
   counters agree within a part in a million, `CNTFRQ_EL0` reports 19200000, `CNTPCT_EL0` and libnx's clocks move by
   their steps, nanosleep ends 13 to 18 us late, and nn::time's user and steady clocks move a second a second.
+- **melonDS 1.1** (the NDS, no card): every case it can ask passes: the blanks come 59.8261 times a second (+0.1 parts
+  in a million), the tick and the timers count their rates within a part, nanosleep ends about 20 us late, `time()`
+  moves with the tick. A first run without `tickInit` found calico's tick standing still until the first sleep.
 - **mGBA 0.10.5** (the GBA ROM): every case it can ask passes: the blanks come 59.7274 times a second (-1.5 parts in a
   million), and the three timers count their rates within 10 parts; the C library's clock, nanosleep and `time()`
   answer ENOSYS, so their cases skip as `unavailable`.
