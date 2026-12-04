@@ -22,6 +22,7 @@ AT_CONSOLE(at_cpu_ee_branch, "cpu/ee/branch.expected");
 AT_CONSOLE(at_cpu_ee_branchdelay, "cpu/ee/branchdelay.expected");
 AT_CONSOLE(at_cpu_ee_lsu, "cpu/ee/lsu.expected");
 AT_CONSOLE(at_cpu_ee_lsudelay, "cpu/ee/lsudelay.expected");
+AT_CONSOLE(at_cpu_ee_muldiv, "cpu/ee/muldiv.expected");
 AT_CONSOLE(at_cpu_ee_fpu_arithmetic, "cpu/ee_fpu/arithmetic.expected");
 AT_CONSOLE(at_cpu_ee_fpu_branch, "cpu/ee_fpu/branch.expected");
 AT_CONSOLE(at_cpu_ee_fpu_branchdelay, "cpu/ee_fpu/branchdelay.expected");
@@ -36,6 +37,7 @@ void AtCpuEeBranch(void);
 void AtCpuEeBranchdelay(void);
 void AtCpuEeLsu(void);
 void AtCpuEeLsudelay(void);
+void AtCpuEeMuldiv(void);
 void AtCpuEeFpuArithmetic(void);
 void AtCpuEeFpuBranch(void);
 void AtCpuEeFpuBranchdelay(void);
@@ -51,6 +53,7 @@ const AtProgram AT_CPU[] = {
     { "cpu/ee/branchdelay", AtCpuEeBranchdelay, at_cpu_ee_branchdelay, false },
     { "cpu/ee/lsu", AtCpuEeLsu, at_cpu_ee_lsu, false },
     { "cpu/ee/lsudelay", AtCpuEeLsudelay, at_cpu_ee_lsudelay, false },
+    { "cpu/ee/muldiv", AtCpuEeMuldiv, at_cpu_ee_muldiv, false },
     { "cpu/ee_fpu/arithmetic", AtCpuEeFpuArithmetic, at_cpu_ee_fpu_arithmetic, true },
     { "cpu/ee_fpu/branch", AtCpuEeFpuBranch, at_cpu_ee_fpu_branch, false },
     { "cpu/ee_fpu/branchdelay", AtCpuEeFpuBranchdelay, at_cpu_ee_fpu_branchdelay, false },
