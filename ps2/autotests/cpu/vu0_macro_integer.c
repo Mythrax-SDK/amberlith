@@ -85,8 +85,8 @@ static void setup_vi_constants(void) {
 
 #define VZDD(OP, id, is, it) \
     asm volatile ( \
-        #OP " $vi00, $" #is ", $" #it "\n" \
-        "vior $" #id ", $vi00, $vi00\n" \
+        #OP " $vi0, $" #is ", $" #it "\n" \
+        "vior $" #id ", $vi0, $vi0\n" \
     )
 
 #define VDDI(OP, id, is, t) \
@@ -96,20 +96,20 @@ static void setup_vi_constants(void) {
 
 #define VZDI(OP, id, is, it) \
     asm volatile ( \
-        #OP " $vi00, $" #is ", $" #it "\n" \
-        "vior $" #id ", $vi00, $vi00\n" \
+        #OP " $vi0, $" #is ", $" #it "\n" \
+        "vior $" #id ", $vi0, $vi0\n" \
     )
 
 #define VDDD_OP_DO_III(OP, d, s, t) \
     do { \
         struct Vu0Flags flags; \
         Vu0FlagsInit(&flags); \
-        SET_VI(vi01, d); \
-        SET_VI(vi02, s); \
-        SET_VI(vi03, t); \
-        VDDD(OP, vi01, vi02, vi03); \
+        SET_VI(vi1, d); \
+        SET_VI(vi2, s); \
+        SET_VI(vi3, t); \
+        VDDD(OP, vi1, vi2, vi3); \
         AtPrintf("  %s %d, %d: ", #OP, (int)(s), (int)(t)); \
-        PRINT_VI(vi01, false); \
+        PRINT_VI(vi1, false); \
         Vu0FlagsPrintChanges(&flags, true); \
     } while (false) \
 
@@ -117,12 +117,12 @@ static void setup_vi_constants(void) {
     do { \
         struct Vu0Flags flags; \
         Vu0FlagsInit(&flags); \
-        SET_VI_M(vi01, d, x); \
-        SET_VI_M(vi02, s, x); \
-        SET_VI_M(vi03, t, x); \
-        VDDD(OP, vi01, vi02, vi03); \
+        SET_VI_M(vi1, d, x); \
+        SET_VI_M(vi2, s, x); \
+        SET_VI_M(vi3, t, x); \
+        VDDD(OP, vi1, vi2, vi3); \
         AtPrintf("  %s %s, %s: ", #OP, #s, #t); \
-        PRINT_VI(vi01, false); \
+        PRINT_VI(vi1, false); \
         Vu0FlagsPrintChanges(&flags, true); \
     } while (false) \
 
@@ -153,12 +153,12 @@ static void test_##OP(void) { \
     VDDD_OP_DO_MMM(OP, CVI_GARBAGE1, CVI_S64_MIN, CVI_S64_MIN); \
     VDDD_OP_DO_MMM(OP, CVI_GARBAGE1, CVI_GARBAGE1, CVI_GARBAGE2); \
     \
-    SET_VI(vi01, 0x1337); \
-    SET_VI(vi02, 0xDEAD); \
-    SET_VI(vi03, 0x7331); \
-    VZDI(OP, vi01, vi02, vi03); \
+    SET_VI(vi1, 0x1337); \
+    SET_VI(vi2, 0xDEAD); \
+    SET_VI(vi3, 0x7331); \
+    VZDI(OP, vi1, vi2, vi3); \
     AtPrintf("  %s -> $0: ", #OP); \
-    PRINT_VI(vi01, true); \
+    PRINT_VI(vi1, true); \
     \
     AtPrintf("\n"); \
 }
@@ -167,11 +167,11 @@ static void test_##OP(void) { \
     do { \
         struct Vu0Flags flags; \
         Vu0FlagsInit(&flags); \
-        SET_VI(vi01, d); \
-        SET_VI(vi02, s); \
-        VDDD(OP, vi01, vi02, t); \
+        SET_VI(vi1, d); \
+        SET_VI(vi2, s); \
+        VDDD(OP, vi1, vi2, t); \
         AtPrintf("  %s %d, %d: ", #OP, (int)(s), (int)(t)); \
-        PRINT_VI(vi01, false); \
+        PRINT_VI(vi1, false); \
         Vu0FlagsPrintChanges(&flags, true); \
     } while (false)
 
@@ -179,11 +179,11 @@ static void test_##OP(void) { \
     do { \
         struct Vu0Flags flags; \
         Vu0FlagsInit(&flags); \
-        SET_VI_M(vi01, d, x); \
-        SET_VI_M(vi02, s, x); \
-        VDDD(OP, vi01, vi02, t); \
+        SET_VI_M(vi1, d, x); \
+        SET_VI_M(vi2, s, x); \
+        VDDD(OP, vi1, vi2, t); \
         AtPrintf("  %s %s, %s: ", #OP, #s, #t); \
-        PRINT_VI(vi01, false); \
+        PRINT_VI(vi1, false); \
         Vu0FlagsPrintChanges(&flags, true); \
     } while (false)
 
@@ -209,11 +209,11 @@ static void test_viaddi(void) {
     VDDI_OP_DO_MMI(viaddi, CVI_GARBAGE1, CVI_S64_MIN, -15);
     VDDI_OP_DO_MMI(viaddi, CVI_GARBAGE1, CVI_GARBAGE1, 3);
 
-    SET_VI_M(vi01, CVI_GARBAGE1, y);
-    SET_VI_M(vi02, CVI_GARBAGE1, z);
-    VZDI(viaddi, vi01, vi02, 4);
+    SET_VI_M(vi1, CVI_GARBAGE1, y);
+    SET_VI_M(vi2, CVI_GARBAGE1, z);
+    VZDI(viaddi, vi1, vi2, 4);
     AtPrintf("  viaddi -> $0: ");
-    PRINT_VI(vi01, true);
+    PRINT_VI(vi1, true);
 
     AtPrintf("\n");
 }
