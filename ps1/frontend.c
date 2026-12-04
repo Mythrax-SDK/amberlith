@@ -3,9 +3,10 @@
 
 // The PS1's frontend (docs/Frontends.md, docs/PS1.md), in the GBA's shape: no files for the
 // runner's journal and crash list, so the run is the report alone, with its mode compiled in: the
-// judge's selfcheck, the references of the libc family, then the libc suite, each line on the
-// BIOS's TTY (platform_ps1.c). Its 2 MiB hold neither the judge's support step nor the other
-// families' references, and it has no threads or clock for the system suite.
+// judge's selfcheck, the references of the libc and clocks families, then the libc suite and the
+// clocks family over the root counters, each line on the BIOS's TTY (platform_ps1.c). Its 2 MiB
+// hold neither the judge's support step nor the other families' references, and it has no threads
+// or clock for the system suite.
 
 #include <stdio.h>
 
@@ -14,18 +15,25 @@
 #include "report.h"
 #include "tests/tests.h"
 
-// The words of the mode file it has none of: a quick run of the libc family
-static const char PS1_MODE[] = "quick libc";
+// The words of the mode file it has none of: a quick run of the libc and clocks families
+static const char PS1_MODE[] = "quick libc clocks";
 
 typedef struct {
     const char *name;
     void (*run)(void);
 } Ps1Step;
 
+// The references of the suites the PS1 runs, the libc and clocks families'
+static void RunReferenceSteps(void) {
+    RunReferenceLibc();
+    RunReferenceClocks();
+}
+
 static const Ps1Step PS1_STEPS[] = {
     { "selfcheck", RunSelfcheck },
-    { "reference", RunReferenceLibc },
+    { "reference", RunReferenceSteps },
     { "libc", RunLibc },
+    { "clocks", RunClocks },
 };
 
 int main(void) {
@@ -34,7 +42,8 @@ int main(void) {
     ReportNote("Amberlith %s (%s) starting", AMBERLITH_VERSION, AMBERLITH_BUILD);
     const RunMode mode = ModeFromText(PS1_MODE);
     char described[REPORT_NOTE_MAX + 1];
-    ModeDescribe(described, sizeof(described), &mode, (uint32_t)MODE_FAMILY_LIBC);
+    ModeDescribe(described, sizeof(described), &mode,
+                 (uint32_t)(MODE_FAMILY_LIBC | MODE_FAMILY_CLOCKS));
     ReportNote("%s", described);
     for (size_t i = 0; i < sizeof(PS1_STEPS) / sizeof(PS1_STEPS[0]); ++i) {
         PS1_STEPS[i].run();
