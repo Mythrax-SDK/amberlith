@@ -114,8 +114,10 @@ from its journal, as after any end.
 
 The judge first, always, every reference included; then the libc family whole: libc, the C library alone (PSL1GHT's
 newlib); system, PSL1GHT's threads (its pthreads over lv2's) and the clock above; socket, the network module's sockets
-on loopback, brought up by `netInitialize` ([libc](families/Libc.md)). The PS3's own suites come after these as they
-are written: its RSX through PSL1GHT's `rsx` library, as the Vita's gxm suite asks its GPU, is the first.
+on loopback, brought up by `netInitialize` ([libc](families/Libc.md)). Then the clocks family
+([clocks](families/Clocks.md)): the time base, lv2's system and current time and the C library's clocks, counted
+against the RSX's vertical blanks (`gcmGetVBlankCount`), for which the family brings the display up as the screens do,
+at the rate of the mode the video output is in. The PS3's own suites come after these as they are written: its RSX through PSL1GHT's `rsx` library, as the Vita's gxm suite asks its GPU, is the first.
 
 The PPU is in order: it waits on what a desktop core hides. In PSL1GHT's newlib `floor` is a call of about 100 ns,
 `hypot` 400 ns and `log2` 240 ns, a conversion between an integer and a double goes through memory (12 to 16 ns), and a
