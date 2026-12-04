@@ -45,7 +45,9 @@ static AtReg rd, rs, rt;
 // "div $t8, $t9" and "divu $t8, $t9"
 #define RRHL_div(rs, rt) RRHL_DIV("0x0319001A", rs, rt)
 #define RRHL_divu(rs, rt) RRHL_DIV("0x0319001B", rs, rt)
-// "div1 $t8, $t9" and "divu1 $t8, $t9", which GAS 2.4x refuses with two operands
+// "div1 $t8, $t9" and "divu1 $t8, $t9", which GAS 2.4x refuses with two operands: MMI's opcode with
+// div's and divu's funct, through t8 and t9 as the suite's div goes (its muldiv.elf holds div1 as
+// 0x7230001A, div1 $17, $16 in GCC 3.2's registers)
 #define RRHL_div1(rs, rt) RRHL_DIV("0x7319001A", rs, rt)
 #define RRHL_divu1(rs, rt) RRHL_DIV("0x7319001B", rs, rt)
 
@@ -295,9 +297,10 @@ void AtCpuEeMuldiv(void) {
     test_divu();
     test_div1();
     test_divu1();
-    // The suite's build gave test_madd's rd the register that held test_divu1's rt, whose upper
-    // words (C_ONEONEONEONE's) madd's first cases print; the console's "madd 0, 0: 00000001
-    // 00000001 ..." is that register, which the slot takes here
+    // madd writes rd's low 64 bits alone and keeps bits 64 to 127, which its first cases print: the
+    // console's "madd 0, 0: 00000001 00000001 ..." shows them C_ONEONEONEONE's upper words before
+    // madd (divu1's rt left them in the register the suite's build gave madd's rd), so rd starts
+    // with them and each line checks they survived
     rd = rt;
     test_madd();
     test_maddu();

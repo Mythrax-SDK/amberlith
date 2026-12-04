@@ -218,8 +218,8 @@
 
         "move    $10, $31\n"
         "la      $8, target2_%=\n"
-        // jalr $8, $8, which GAS refuses (rd the same as rs), as its encoding, as the suite
-        // writes div as a .word
+        // jalr $8, $8, which GAS refuses (rd the same as rs), as its word, the one the suite's
+        // branchdelay.elf holds
         ".word 0x01004009\n"
         "nop\n"
 
