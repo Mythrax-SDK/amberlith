@@ -9,6 +9,7 @@
 #pragma once
 
 #include <stdint.h>
+#include <string.h>
 #include <tamtypes.h>
 
 #include "../autotests.h"
@@ -39,7 +40,8 @@ union FloatBits {
                  : "K"(((i) >> 16) & 0xFFFF), "K"((i) & 0xFFFF)                                    \
                  : "t6")
 
-#define SET_M(fd, p) ((fd) = *(float *)(p))
+// The suite's SET_M, a float's bits read from memory without a cast's aliasing
+#define SET_M(fd, p) memcpy(&(fd), (p), sizeof(float))
 
 [[maybe_unused]] static inline void printFloatString(const union FloatBits *bits) {
     // We want -0.0 and -NAN to show as negative.
