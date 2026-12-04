@@ -245,6 +245,9 @@ typedef enum {
     /// A runner stopped the program inside it at a launch's time limit, earlier in this run.
     /// Counted with the other skips, not with the crashes, and never put on the crash list.
     REPORT_REASON_TIMEOUT,
+    /// It measured what it asked, and no console has given the value to judge it by yet: the
+    /// detail carries the value. Never a pass, so a console's run can make it the reference.
+    REPORT_REASON_UNREFERENCED,
     REPORT_REASON_COUNT,
 } ReportReason;
 
