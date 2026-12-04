@@ -39,7 +39,7 @@ for its screens. It writes files with stdio; a machine with no file system gets 
 | `PlatformLog`, the machine's log | yes | the debug string service | logcat, tag `amberlith` | the kernel's `sceClibPrintf` | the kernel's debug string, `svcOutputDebugString` | no$gba's debug port (`nocashWrite`) | mGBA's debug registers, and the cartridge's SRAM | lv2's TTY, `sys_tty_write` | the EE's serial port (`sio_write`) | the BIOS's TTY, `putchar` A(3Ch) | standard output |
 | `PlatformLogIsStandardOutput`, whether a case can read the log back | yes | no | no | no | no | no | no | no | no | no | yes |
 | `PlatformSocketsOpen`, for the socket suite | when it runs that suite | bsd (`socketInitializeDefault`) | nothing to bring up | no: not among its steps | soc:U (`socInit`, with a buffer of its own) | no: not among its steps | no: no network | the network module (`netInitialize`) | no: not among its steps | no: no network | nothing to bring up |
-| `PlatformClocksOf`, the time sources and the vertical blank for the clocks family | when it runs that family | not yet | not yet | not yet | not yet | not yet | not yet | not yet | not yet | not yet | the C library's clocks and `time()`; no display |
+| `PlatformClocksOf`, the time sources and the vertical blank for the clocks family | when it runs that family | `CNTPCT_EL0`, `svcGetSystemTick`, the C library's clocks and nn::time's two; vi's vsync event | not yet | not yet | not yet | not yet | not yet | not yet | not yet | not yet | the C library's clocks and `time()`; no display |
 | `PlatformSurface*`, a surface to draw into and read back | when it runs a drawing suite of the engine's | no: its graphics family is deko3d's own | not yet | no: its gxm suite is its own | no | no | no | no | no | no | no |
 
 Files, time and threads come from the C library itself: stdio, `clock_gettime` and pthreads, which newlib on the
@@ -67,7 +67,7 @@ The rest is the frontend's own code, around the runner's calls (`runner.h`):
 
 | Frontend | Source | Root | Families |
 |---|---|---|---|
-| The console (NRO) | `source/main.c`, `source/platform_switch.c` | `sdmc:/amberlith` | judge and cpu always; graphics, fs, net when no word names one; pad, kernel, pace, display, video, audio, service, game, libc and music when named |
+| The console (NRO) | `source/main.c`, `source/platform_switch.c` | `sdmc:/amberlith` | judge and cpu always; graphics, fs, net when no word names one; pad, kernel, pace, display, video, audio, service, game, libc, clocks and music when named |
 | Android (APK) | `android/src/main/cpp/frontend.c`, `platform_android.c`, the Java in `android/src/main/java` | the app's external files, `amberlith/` | judge always; libc, graphics, net, jni and framework when no word names one ([On Android](Android.md)) |
 | The Switch 2 (ExeFS) | `ounce/frontend.c`, `source/platform_switch.c` | `sdmc:/amberlith` | judge always; nvn (the `nvn` and `nvn2` suites) when no word names one ([The probe as a Switch 2 program](Ounce.md)) |
 | A mod of a game (`subsdk9`) | `mod/frontend.c`, `mod/start.c`, `mod/platform.c`, `mod/screen.c` | `sdmc:/amberlith` | the judge's selfcheck and support always; nvn (the `mod` suite and the `nvn` suite's looked up way, on the game's own driver) when no word names one; game and demo when named: the fractal zooms and the game family's game level through the game's NVN, the scene, the other levels and the other demos listed as skipped ([The probe as a mod of a game](Mod.md)) |
