@@ -102,7 +102,12 @@ and only there:
   the judge holds its line to that instead of the console's (`AtDerive`): `cpu/ee/branchdelay`'s `jalr: non-ra`,
   the jalr's return address, is the jalr's own address plus 8 (the console printed `001003f8`). A failing case's
   detail names the derived line;
-- a slot starts a test with what the suite's build left in the register it gave that test, where the console's output
-  shows it: `cpu/ee/muldiv`'s `madd`'s `rd` takes `divu1`'s `rt` (its first cases print `00000001 00000001` above
-  the result, `C_ONEONEONEONE`'s upper words), every later word of it the machine's own.
+- a register's upper half that an instruction keeps is set up as the console's output shows it before that
+  instruction, and each line checks it survived: `madd` writes `rd`'s low 64 bits alone and keeps bits 64 to 127,
+  which `cpu/ee/muldiv`'s first `madd` cases print as `00000001 00000001` (the upper words of `C_ONEONEONEONE`, which
+  `divu1`'s `rt` left in the register the suite's build gave `madd`'s `rd`), so its `rd` starts with them;
+- an instruction GAS 2.4x refuses is written as its word: `jalr $8, $8` (rd the same as rs) as the suite's
+  `branchdelay.elf` holds it; `mfpc` above counter 1, `mtpc` 30 and 31, `mfps` 31 and `mtps` 15 as
+  `ee_cop0/performance.elf` holds them; `div1` and `divu1` with two operands as MMI's opcode with `div`'s and `divu`'s
+  funct through `$t8` and `$t9`, as the suite writes its `div`.
 

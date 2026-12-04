@@ -35,7 +35,7 @@ enum RegPCCR : u32 {
 // The suite's getEventSpecifier<index>(), setEventSpecifier<index>(value), getCounter<index>() and
 // setCounter<index>(value). GAS 2.4x takes no counter above 1 and no specifier above 0 in mfpc,
 // mtpc, mfps and mtps, which the suite's build took, so each is the word that build made of it,
-// read out of its performance.elf: COP0, MF0 (into $2) or MT0 (from $4), 11001, the index, and 1
+// read out of the suite's tests/cpu/ee_cop0/performance.elf: COP0, MF0 (into $2) or MT0 (from $4), 11001, the index, and 1
 // for a counter; the value goes through $2 or $4 as it went there.
 #define AT_MFP(word, index)                                                                        \
     ({                                                                                             \
