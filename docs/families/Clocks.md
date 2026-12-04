@@ -120,6 +120,12 @@ pass. A console's run of the case gives the reference.
 | DS | `clock_gettime(CLOCK_MONOTONIC)` | | | | devkitARM's newlib answers ENOSYS: unavailable |
 | DS | `time()` | date | 1 | 1 | POSIX, over the ARM7's clock |
 | DS | DISPSTAT's V-Blank flag, the beat | | 33513982 / (6 x 355 x 263), 59.8261 | | GBATEK: 263 lines of 355 dots, a dot 6 cycles |
+| PS2 | timer 1 at a 256th of the bus clock, first | counter, kept to 64 bits | 576000 | 1 | ps2sdk's `kBUSCLKBY256`, `Tn_MODE`'s CLKS 2 (`timer.h`) |
+| PS2 | timer 0 at the bus clock | counter, 16 bits | 147456000 | 1 | ps2sdk's `kBUSCLK`, CLKS 0 |
+| PS2 | `GetTimerSystemTime` | counter | 147456000 | no reference | ps2sdk's `ps2_clock` is it over 256 at `kBUSCLKBY256` (`ps2sdkapi.h`) |
+| PS2 | the EE core's Count | counter, 32 bits | no reference | no reference | no document read here gives the core's clock |
+| PS2 | `clock_gettime`, `time()` | | 1000000000; 1 | no reference; 1 | POSIX |
+| PS2 | the GS's VSINT, the beat | | 60000 / 1001 | | NTSC's fields: `init_scr` calls `SetGsCrt(1, 2, 0)`, NTSC interlaced (ps2sdk's libdebug) |
 | GBA | timers 0 and 1 chained at the system clock, first | counter, 32 bits | 16777216 | 1 | GBATEK: the system clock, 2^24 Hz; a timer counts up by one a tick of its prescaler |
 | GBA | timer 2 at a 64th of the system clock | counter, 16 bits | 262144 | 1 | the same |
 | GBA | timer 3 at a 1024th of the system clock | counter, 16 bits | 16384 | 1 | the same |

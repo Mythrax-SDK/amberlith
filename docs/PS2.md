@@ -45,9 +45,12 @@ report is closed, whatever the mode file says, as the DS's does.
 
 ### What it runs
 
-The judge first, always, with the references of the suites the PS2 runs, the libc family's; then libc, the C library
-alone (ps2sdk's newlib), and system, its threads and clock ([libc](families/Libc.md)). No socket suite yet: the
-network adapter's modules are not brought up. The PS2's own suites (the vector units, the GS) come after these as they
+The judge first, always, with the references of the suites the PS2 runs, the libc and clocks families'; then libc, the
+C library alone (ps2sdk's newlib), and system, its threads and clock ([libc](families/Libc.md)). No socket suite yet:
+the network adapter's modules are not brought up. Then the clocks family ([clocks](families/Clocks.md)): timer 1 at
+a 256th of the bus clock, kept to 64 bits, timer 0 at the bus clock, ps2sdk's `GetTimerSystemTime`, the EE core's
+Count and the C library's clocks, counted against the GS's VSINT, NTSC's fields since `init_scr` puts the GS there;
+the family takes timers 0 and 1 and puts their modes back, ps2sdk's timer keeping 2 and the kernel 3. The PS2's own suites (the vector units, the GS) come after these as they
 are written.
 
 The main thread's stack is the 128 KiB ps2sdk's link script gives it, and the judge's journal checks keep up to
