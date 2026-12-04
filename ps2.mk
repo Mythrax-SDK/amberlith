@@ -34,8 +34,9 @@ LDFLAGS := -T$(PS2SDK)/ee/startup/linkfile -L$(PS2SDK)/ee/lib -Wl,-zmax-page-siz
            -Wl,--gc-sections -Wl,-Map,$(BUILD)/amberlith.map
 LIBS    := -ldebug -lm
 
-.PHONY: all clean
+.PHONY: all clean disc
 all: $(BUILD)/AMBERLITH.ELF
+disc: $(BUILD)/amberlith.iso
 
 # The fractal's and the fluid demo's references round a multiply and the add after it apart, as
 # their programs do; gcc in its GNU mode would fuse the two across statements, as the console's
@@ -54,6 +55,20 @@ $(BUILD)/amberlith.elf: $(OBJECTS)
 # What a launcher starts: the same program without its symbols
 $(BUILD)/AMBERLITH.ELF: $(BUILD)/amberlith.elf
 	$(STRIP) $< -o $@
+
+# The program on a disc (docs/PS2.md, "Its disc"): an ISO 9660 image of 2048-byte sectors holding the program as
+# AMBERLIT.ELF, a name of eight and three, and the SYSTEM.CNF whose BOOT2 the boot ROM starts it by. xorriso writes
+# it, its dates the commit's, so a commit makes the same image again
+XORRISO   ?= xorriso
+DISC_DATE := $(strip $(shell git log -1 --format=%ct 2>/dev/null || echo 0))
+$(BUILD)/amberlith.iso: $(BUILD)/AMBERLITH.ELF ps2.mk
+	rm -rf $(BUILD)/disc
+	mkdir -p $(BUILD)/disc
+	cp $< $(BUILD)/disc/AMBERLIT.ELF
+	printf 'BOOT2 = cdrom0:\\AMBERLIT.ELF;1\r\nVER = 1.00\r\nVMODE = NTSC\r\n' > $(BUILD)/disc/SYSTEM.CNF
+	touch -d @$(DISC_DATE) $(BUILD)/disc/AMBERLIT.ELF $(BUILD)/disc/SYSTEM.CNF
+	SOURCE_DATE_EPOCH=$(DISC_DATE) $(XORRISO) -as mkisofs -quiet -iso-level 1 -V AMBERLITH -sysid PLAYSTATION \
+		-o $@ $(BUILD)/disc/SYSTEM.CNF $(BUILD)/disc/AMBERLIT.ELF
 
 clean:
 	rm -rf $(BUILD)

@@ -466,6 +466,21 @@ jobs:
           path: amberlith-${{ steps.name.outputs.stem }}.pkg
           archive: false
           if-no-files-found: error
+      # The program on a disc (docs/PS3.md, "Its disc"), with the runner's xorriso, then read back by
+      # tools/disc-check.py: its volume, a disc game's PARAM.SFO and the very SELF as its EBOOT.BIN
+      - name: Make the disc image
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -q xorriso > /dev/null
+          xorriso -version | head -n 1
+          make -f ps3.mk disc
+          python3 tools/disc-check.py ps3 build-ps3/amberlith.iso build-ps3/amberlith.self
+          cp build-ps3/amberlith.iso "amberlith-ps3-${{ steps.name.outputs.stem }}.iso"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: amberlith-ps3-${{ steps.name.outputs.stem }}.iso
+          archive: false
+          if-no-files-found: error
 
   # The PS2's ELF (docs/PS2.md) with ps2dev's release v2.0.0, held to its hash: GCC 15.2.0 for the EE, newlib
   # 4.6.0 and ps2sdk. A newer one is a change of its own, as the NRO's image is
@@ -516,6 +531,21 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           path: amberlith-ps2-${{ steps.name.outputs.stem }}.elf
+          archive: false
+          if-no-files-found: error
+      # The program on a disc (docs/PS2.md, "Its disc"), with the runner's xorriso, then read back by
+      # tools/disc-check.py: its volume, its SYSTEM.CNF and the very ELF its BOOT2 names
+      - name: Make the disc image
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -q xorriso > /dev/null
+          xorriso -version | head -n 1
+          make -f ps2.mk disc
+          python3 tools/disc-check.py ps2 build-ps2/amberlith.iso build-ps2/AMBERLITH.ELF
+          cp build-ps2/amberlith.iso "amberlith-ps2-${{ steps.name.outputs.stem }}.iso"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: amberlith-ps2-${{ steps.name.outputs.stem }}.iso
           archive: false
           if-no-files-found: error
 
@@ -580,6 +610,30 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           path: amberlith-ps1-${{ steps.name.outputs.stem }}.exe
+          archive: false
+          if-no-files-found: error
+      # The program on a disc (docs/PS1.md, "Its disc"): mkpsxiso v2.30 from source (tools/mkpsxiso.sh), kept while
+      # the script stays the same, writes the CUE and the BIN; tools/disc-check.py reads them back, each sector's
+      # address and EDC, its SYSTEM.CNF and the very EXE its BOOT names; both go in one zip, the CUE naming the BIN
+      - name: Keep mkpsxiso
+        id: mkpsxiso
+        uses: actions/cache@v6
+        with:
+          path: ~/mkpsxiso
+          key: mkpsxiso-${{ hashFiles('tools/mkpsxiso.sh') }}
+      - name: Build mkpsxiso
+        if: steps.mkpsxiso.outputs.cache-hit != 'true'
+        run: tools/mkpsxiso.sh ~/mkpsxiso
+      - name: Make the disc image
+        run: |
+          set -euo pipefail
+          make -f ps1.mk disc PS1_TOOLCHAIN=$HOME/ps1-toolchain MKPSXISO=$HOME/mkpsxiso/bin/mkpsxiso
+          python3 tools/disc-check.py ps1 build-ps1/disc/amberlith.cue build-ps1/amberlith.exe
+          (cd build-ps1/disc && zip -X -q "$GITHUB_WORKSPACE/amberlith-ps1-disc-${{ steps.name.outputs.stem }}.zip" \
+            amberlith.cue amberlith.bin)
+      - uses: actions/upload-artifact@v7
+        with:
+          path: amberlith-ps1-disc-${{ steps.name.outputs.stem }}.zip
           archive: false
           if-no-files-found: error
 

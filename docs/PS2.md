@@ -7,6 +7,7 @@
   * [Run it](#run-it)
   * [What it runs](#what-it-runs)
   * [Its floats](#its-floats)
+  * [Its disc](#its-disc)
 * [Where it leaves its report](#where-it-leaves-its-report)
 
 ## The ELF
@@ -61,6 +62,22 @@ and its `float` follows the unit: `INFINITY` is the largest value, `0x7FFFFFFF`,
 what `0 / 0` gave; its unit in the last place is made from a value's exponent bits, never from `INFINITY`. A case
 whose expected value comes from IEEE arithmetic can fail on the console for that alone; what the console gives is the
 reference an emulator is held to.
+
+### Its disc
+
+```sh
+make -f ps2.mk disc        # build-ps2/amberlith.iso, with xorriso
+python3 tools/disc-check.py ps2 build-ps2/amberlith.iso build-ps2/AMBERLITH.ELF
+```
+
+An ISO 9660 image of 2048-byte sectors, volume `AMBERLITH`, holding `AMBERLIT.ELF` (the program without its symbols,
+under a name of eight and three, as the format's first level allows) and the `SYSTEM.CNF` the boot ROM reads,
+`BOOT2 = cdrom0:\AMBERLIT.ELF;1`, `VER = 1.00`, `VMODE = NTSC`. Its dates are the commit's (`SOURCE_DATE_EPOCH`), so
+a commit makes the same image again. An emulator boots it as a disc (`kit build-ps2/amberlith.iso`); a console's own
+drive asks for what only a pressed disc carries, so on a console the ELF goes through a launcher.
+`tools/disc-check.py` reads it back as the boot ROM would: the primary volume descriptor, `SYSTEM.CNF`, and the file
+its `BOOT2` names, which must be the ELF byte for byte. Each release carries it as `amberlith-ps2-<version>.iso`
+([Releases](Releases.md)).
 
 ## Where it leaves its report
 

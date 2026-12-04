@@ -40,8 +40,9 @@ CFLAGS  := -std=gnu23 -O2 -g -Wall -Wextra -Werror -Wno-unused-parameter -MMD -M
 LDFLAGS := $(ARCH) -nostartfiles -T ps1/exe.ld -Wl,--gc-sections -Wl,-Map,$(BUILD)/amberlith.map
 LIBS    := -Wl,--start-group -lc -lm -lgcc -Wl,--end-group
 
-.PHONY: all clean
+.PHONY: all clean disc
 all: $(TARGET)
+disc: $(BUILD)/disc/amberlith.cue
 # A recipe that fails leaves no target behind: an ELF past the PS1's memory is not kept
 .DELETE_ON_ERROR:
 
@@ -69,6 +70,27 @@ $(BUILD)/amberlith.elf: $(OBJECTS) ps1/exe.ld
 # The PS-X EXE the BIOS loads: its header, then the program from 0x80010000
 $(TARGET): $(BUILD)/amberlith.elf tools/ps1-exe.py
 	python3 tools/ps1-exe.py $< $@
+
+# The program on a disc (docs/PS1.md, "Its disc"): a CUE and a BIN of raw 2352-byte sectors holding the program as
+# AMBERLIT.EXE, a name of eight and three, and the SYSTEM.CNF whose BOOT the BIOS starts it by, system and
+# application PLAYSTATION. mkpsxiso writes them (tools/mkpsxiso.sh), the files' dates the commit's. No licence data
+# is on it: a console's own drive asks for it, an emulator does not
+MKPSXISO   ?= mkpsxiso
+DISC_STAMP := $(strip $(shell TZ=UTC0 git log -1 --date=format-local:%Y%m%d%H%M%S --format=%cd 2>/dev/null || \
+                 echo 19700101000000))
+$(BUILD)/disc/amberlith.cue: $(TARGET) ps1.mk
+	rm -rf $(BUILD)/disc
+	mkdir -p $(BUILD)/disc
+	cp $< $(BUILD)/disc/AMBERLIT.EXE
+	printf 'BOOT = cdrom:\\AMBERLIT.EXE;1\r\nTCB = 4\r\nEVENT = 10\r\nSTACK = 801FFFF0\r\n' > $(BUILD)/disc/SYSTEM.CNF
+	printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
+		'<iso_project image_name="amberlith.bin" cue_sheet="amberlith.cue">' '<track type="data">' \
+		'<identifiers system="PLAYSTATION" application="PLAYSTATION" volume="AMBERLITH" volume_set="AMBERLITH"' \
+		' publisher="AMBERLITH" data_preparer="MKPSXISO"/>' '<directory_tree>' \
+		'<file name="SYSTEM.CNF" source="SYSTEM.CNF" date="$(DISC_STAMP)"/>' \
+		'<file name="AMBERLIT.EXE" source="AMBERLIT.EXE" date="$(DISC_STAMP)"/>' \
+		'</directory_tree>' '</track>' '</iso_project>' > $(BUILD)/disc/amberlith.xml
+	cd $(BUILD)/disc && $(MKPSXISO) -y -q amberlith.xml
 
 clean:
 	rm -rf $(BUILD)

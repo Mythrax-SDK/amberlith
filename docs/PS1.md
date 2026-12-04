@@ -7,6 +7,7 @@
   * [Run it](#run-it)
   * [What it runs](#what-it-runs)
   * [What fits in its memory](#what-fits-in-its-memory)
+  * [Its disc](#its-disc)
 * [Where it leaves its report](#where-it-leaves-its-report)
 
 ## The EXE
@@ -69,6 +70,25 @@ data and the zeroed data take. So the frontend differs from the others as the GB
 - **No runner, no files.** The run is the report alone, as on the GBA, with `BASELINE_CASES_MAX` at 16.
 - **The judge's other steps stay out.** Its support step keeps more than the PS1's memory, and `RunReference` holds
   every family's references; the PS1's reference step is `RunReferenceLibc`, and the link leaves the rest out.
+
+### Its disc
+
+```sh
+tools/mkpsxiso.sh ~/mkpsxiso                                   # once: mkpsxiso v2.30 from its source
+make -f ps1.mk disc MKPSXISO=~/mkpsxiso/bin/mkpsxiso         # build-ps1/disc/amberlith.cue and amberlith.bin
+python3 tools/disc-check.py ps1 build-ps1/disc/amberlith.cue build-ps1/amberlith.exe
+```
+
+A CUE and a BIN of raw 2352-byte sectors, one data track in mode 2, written by mkpsxiso
+(https://github.com/Lameguy64/mkpsxiso, GPL-2.0), the tool PSn00bSDK makes discs with, which `tools/mkpsxiso.sh`
+builds at its release v2.30, held to the commit its tag names. The track holds `AMBERLIT.EXE` (the EXE, under a name
+of eight and three) and the `SYSTEM.CNF` the BIOS reads, `BOOT = cdrom:\AMBERLIT.EXE;1`, `TCB = 4`, `EVENT = 10`,
+`STACK = 801FFFF0` (the stack `ps1/start.S` sets is its own all the same), system and application `PLAYSTATION`, its
+files' dates the commit's. No licence data is on it: a console's own drive asks for it, an emulator does not
+(`kit build-ps1/disc/amberlith.cue`). `tools/disc-check.py` reads it back as the BIOS would, each sector checked on the
+way (its sync pattern, its address, mode 2 form 1 and its EDC): the primary volume descriptor, `SYSTEM.CNF`, and the
+file its `BOOT` names, which must be the EXE byte for byte. Each release carries the two in one zip,
+`amberlith-ps1-disc-<version>.zip`, the CUE naming the BIN ([Releases](Releases.md)).
 
 ## Where it leaves its report
 
