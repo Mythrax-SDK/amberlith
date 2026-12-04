@@ -26,8 +26,10 @@ APP_HASH    := $(strip $(shell git describe --always --dirty --abbrev=7 --exclud
 # the PS1's steps reach
 ARCH    := -march=r3000 -mtune=r3000 -msoft-float -mno-abicalls -fno-pic -G0 \
            -ffunction-sections -fdata-sections
-SOURCES := $(shell grep -v '^\#' source/portable.txt) ps1/platform_ps1.c ps1/frontend.c ps1/posix.c
-OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(SOURCES)) $(BUILD)/ps1/start.o
+SOURCES := $(shell grep -v '^\#' source/portable.txt) ps1/platform_ps1.c ps1/frontend.c ps1/posix.c \
+           $(wildcard ps1/ps1tests/*.c)
+OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(SOURCES)) $(BUILD)/ps1/start.o \
+           $(patsubst %.S,$(BUILD)/%.o,$(wildcard ps1/ps1tests/*.S))
 # ps1/include gives what newlib leaves to a system and the engine includes (folders, sockets); the
 # POSIX feature words open the declarations newlib keeps behind them, the clock and the threads the
 # libc suite's system half names, whose calls fail on the PS1 with ENOSYS (ps1/posix.c). The baseline
@@ -45,6 +47,9 @@ all: $(TARGET)
 disc: $(BUILD)/disc/amberlith.cue
 # A recipe that fails leaves no target behind: an ELF past the PS1's memory is not kept
 .DELETE_ON_ERROR:
+
+# The console's outputs the ported programs are judged against, which the assembler takes whole
+$(BUILD)/ps1/ps1tests/programs.o: $(wildcard ps1/ps1tests/expected/*/*.log)
 
 # An object again when this file changes its flags
 $(BUILD)/%.o: %.c ps1.mk
