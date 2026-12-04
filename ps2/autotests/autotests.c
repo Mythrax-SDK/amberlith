@@ -32,6 +32,13 @@ static struct {
     s32 done;
     alignas(16) unsigned char stack[AT_STACK];
     char detail[512];
+    // AtDerive's lines, and the console's output with them in place
+    struct {
+        char prefix[64];
+        char value[32];
+    } derived[4];
+    size_t derived_count;
+    char console[AT_CAPTURE];
 } g_autotests;
 
 static void Append(char *buffer, size_t size, size_t *length, const char *format, va_list args) {
@@ -65,6 +72,65 @@ void AtFlushSchedf(void) {
     g_autotests.scheduled = 0u;
 }
 
+void AtDerive(const char *prefix, const char *value) {
+    if (g_autotests.derived_count < sizeof(g_autotests.derived) / sizeof(g_autotests.derived[0])) {
+        snprintf(g_autotests.derived[g_autotests.derived_count].prefix,
+                 sizeof(g_autotests.derived[0].prefix), "%s", prefix);
+        snprintf(g_autotests.derived[g_autotests.derived_count].value,
+                 sizeof(g_autotests.derived[0].value), "%s", value);
+    }
+    ++g_autotests.derived_count;
+}
+
+// The console's output with each derived line's value in place of the one the suite's build
+// printed, or nullptr with the reason in g_autotests.detail
+static const char *Console(const char *console) {
+    if (g_autotests.derived_count == 0u) {
+        return console;
+    }
+    const size_t most = sizeof(g_autotests.derived) / sizeof(g_autotests.derived[0]);
+    if (g_autotests.derived_count > most) {
+        snprintf(g_autotests.detail, sizeof(g_autotests.detail),
+                 "the program derived %u lines, more than the %u kept", (unsigned)g_autotests.derived_count,
+                 (unsigned)most);
+        return nullptr;
+    }
+    size_t at = 0u;
+    char *const out = g_autotests.console;
+    const size_t size = sizeof(g_autotests.console);
+    for (const char *line = console; *line != '\0';) {
+        const char *end = strchr(line, '\n');
+        const size_t length = end ? (size_t)(end - line) + 1u : strlen(line);
+        size_t keep = length;
+        const char *value = nullptr;
+        for (size_t i = 0u; i < g_autotests.derived_count; ++i) {
+            const size_t n = strlen(g_autotests.derived[i].prefix);
+            if (strncmp(line, g_autotests.derived[i].prefix, n) == 0) {
+                keep = n;
+                value = g_autotests.derived[i].value;
+            }
+        }
+        const int wrote = snprintf(out + at, size - at, "%.*s%s%s", (int)keep, line, value ? value : "",
+                                   value && end ? "\n" : "");
+        if (wrote < 0 || (size_t)wrote >= size - at) {
+            snprintf(g_autotests.detail, sizeof(g_autotests.detail),
+                     "the console's output with its derived lines is past %u bytes", (unsigned)size);
+            return nullptr;
+        }
+        at += (size_t)wrote;
+        line += length;
+    }
+    for (size_t i = 0u; i < g_autotests.derived_count; ++i) {
+        if (strstr(console, g_autotests.derived[i].prefix) == nullptr) {
+            snprintf(g_autotests.detail, sizeof(g_autotests.detail),
+                     "the console printed no line starting \"%s\", which the program derives",
+                     g_autotests.derived[i].prefix);
+            return nullptr;
+        }
+    }
+    return out;
+}
+
 int AtThreadPriority(int thread) {
     ee_thread_status_t status = { 0 };
     return ReferThreadStatus(thread, &status) >= 0 ? status.current_priority : -1;
@@ -84,6 +150,7 @@ static const char *Caught(void (*program)(void)) {
     g_autotests.scheduled = 0u;
     g_autotests.schedf[0] = '\0';
     g_autotests.overflow = false;
+    g_autotests.derived_count = 0u;
     g_autotests.program = program;
     ee_sema_t sema = { .init_count = 0, .max_count = 1, .option = 0 };
     g_autotests.done = CreateSema(&sema);
@@ -127,8 +194,15 @@ void AtRun(const AtProgram *programs, size_t count) {
             continue;
         }
         const char *const got = Caught(program->main);
-        const bool same = got && AutotestsSame(got, program->console, program->floats,
-                                               g_autotests.detail, sizeof(g_autotests.detail));
+        const char *const console = got ? Console(program->console) : nullptr;
+        const bool same = console && AutotestsSame(got, console, program->floats, g_autotests.detail,
+                                                   sizeof(g_autotests.detail));
+        if (!same && console && g_autotests.derived_count > 0u) {
+            const size_t used = strlen(g_autotests.detail);
+            snprintf(g_autotests.detail + used, sizeof(g_autotests.detail) - used,
+                     " (\"%s%s\" derived from this build: the console's value is its build's layout)",
+                     g_autotests.derived[0].prefix, g_autotests.derived[0].value);
+        }
         ReportCaseFrom(SUITE, program->name, CHECK_EXACT, REPORT_FROM_CONSOLE, same,
                        same ? nullptr : g_autotests.detail);
     }

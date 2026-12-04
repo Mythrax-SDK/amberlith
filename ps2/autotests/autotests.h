@@ -19,6 +19,12 @@
 [[gnu::format(printf, 1, 2)]] void AtSchedf(const char *format, ...);
 void AtFlushSchedf(void);
 
+/// A line whose value is the suite's build's own layout, an address: its program derives the value
+/// the architecture gives in this build (a jalr's return address is the jalr's own plus 8) and
+/// the judge holds the line that starts with @p prefix to @p value instead of the console's, the
+/// rest of the output to the console's as it is (docs/Autotests.md, "The port"). Up to 4 a program.
+void AtDerive(const char *prefix, const char *value);
+
 /// The suite's getThreadPriority: @p thread's current priority, or -1 when the kernel refers no
 /// such thread
 int AtThreadPriority(int thread);
