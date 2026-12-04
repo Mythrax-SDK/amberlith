@@ -101,5 +101,8 @@ and only there:
 - a value that is where the suite's build laid its code out is derived in this build from the architecture's rule, and
   the judge holds its line to that instead of the console's (`AtDerive`): `cpu/ee/branchdelay`'s `jalr: non-ra`,
   the jalr's return address, is the jalr's own address plus 8 (the console printed `001003f8`). A failing case's
-  detail names the derived line.
+  detail names the derived line;
+- a slot starts a test with what the suite's build left in the register it gave that test, where the console's output
+  shows it: `cpu/ee/muldiv`'s `madd`'s `rd` takes `divu1`'s `rt` (its first cases print `00000001 00000001` above
+  the result, `C_ONEONEONEONE`'s upper words), every later word of it the machine's own.
 
