@@ -42,7 +42,7 @@ A case that could not ask its question is a `skip`, tier `none`, with a one-word
 {"type":"summary","passed":424,"failed":9,"skipped":27,"crashed":2}
 ```
 
-| reason | why the case did not ask |
+| reason | why the case did not ask, or did and has nothing to be judged by |
 |---|---|
 | `crashed` | the program ended inside it on this machine, in this run (the journal) or an earlier one (the crash list) |
 | `hangs` | it is in the hang table, `hang` did not ask for it, and the run's machine is not one a run showed it return on |
@@ -53,6 +53,7 @@ A case that could not ask its question is a `skip`, tier `none`, with a one-word
 | `banned` | the ban list bans it on the machine `machine=` names, and `unban` did not ask for it; the detail names the line of `source/bans.txt` and what breaks |
 | `asked` | the mode file's `skip=<suite>` leaves its suite out ([Leaving a suite out](Crashes.md#leaving-a-suite-out)), or its `notime` a case of the [pace](families/Pace.md) family, which has nothing but a time |
 | `timeout` | a runner stopped the program inside it at a launch's time limit, earlier in this run; the detail gives the limit and how long the case had run ([a launch stopped at its time limit](Crashes.md#a-launch-stopped-at-its-time-limit)) |
+| `unreferenced` | it measured what it asked, and no console has given the value to judge it by yet; the detail carries the value, which a console's run makes the reference ([On the PS2](PS2.md)) |
 
 The summary's four counts add up to the case lines; `skipped` leaves out the `crashed` ones, which have their own
 count. The debug channel's `AMBERLITH DONE` line carries the same four. With `compare=<name>`, `baseline` lines and a
