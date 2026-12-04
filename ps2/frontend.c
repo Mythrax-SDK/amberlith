@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <sys/stat.h>
 
+#include "iop.h"
 #include "mode.h"
 #include "platform.h"
 #include "report.h"
@@ -36,14 +37,16 @@ static void RunReferenceSteps(void) {
     RunReferenceLibc();
 }
 
-// The judge first and always, as on every frontend; then the C library's cases. The socket suite
-// waits for the network adapter's modules.
+// The judge first and always, as on every frontend; then the C library's cases, then the IOP's,
+// last, since its test module stays on the IOP. The socket suite waits for the network adapter's
+// modules.
 static const RunnerStep STEPS[] = {
     { "selfcheck", RunSelfcheck, 0, false, false },
     { "support", RunSupportSteps, 0, false, false },
     { "reference", RunReferenceSteps, 0, false, false },
     { "libc", RunLibc, MODE_FAMILY_LIBC, false, true },
     { "system", RunSystem, MODE_FAMILY_LIBC, false, true },
+    { "iop", RunPs2Iop, MODE_FAMILY_KERNEL, false, false },
 };
 
 static struct {
@@ -59,7 +62,7 @@ static struct {
         .hash = AMBERLITH_HASH,
         .steps = STEPS,
         .step_count = sizeof(STEPS) / sizeof(STEPS[0]),
-        .present = (uint32_t)MODE_FAMILY_LIBC,
+        .present = (uint32_t)(MODE_FAMILY_LIBC | MODE_FAMILY_KERNEL),
         .asked = 0u,
     },
 };
