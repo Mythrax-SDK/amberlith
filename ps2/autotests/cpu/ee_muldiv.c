@@ -45,8 +45,9 @@ static AtReg rd, rs, rt;
 // "div $t8, $t9" and "divu $t8, $t9"
 #define RRHL_div(rs, rt) RRHL_DIV("0x0319001A", rs, rt)
 #define RRHL_divu(rs, rt) RRHL_DIV("0x0319001B", rs, rt)
-#define RRHL_div1(rs, rt) RRHL(div1, rs, rt)
-#define RRHL_divu1(rs, rt) RRHL(divu1, rs, rt)
+// "div1 $t8, $t9" and "divu1 $t8, $t9", which GAS 2.4x refuses with two operands
+#define RRHL_div1(rs, rt) RRHL_DIV("0x7319001A", rs, rt)
+#define RRHL_divu1(rs, rt) RRHL_DIV("0x7319001B", rs, rt)
 
 #define RRRHL(OP, rd, rs, rt)                                                                      \
     asm volatile(".set push\n" ".set noreorder\n" ".set nomacro\n" AT_LOAD3 #OP " $12, $13, $14\n" \

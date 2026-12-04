@@ -20,10 +20,8 @@
 #include <tamtypes.h>
 
 #include "../autotests.h"
+#include "reg.h"
 
-typedef struct {
-    alignas(16) u32 w[4];
-} AtReg;
 
 [[maybe_unused]] static alignas(16) u32 C_ZERO[4] = { 0, 0, 0, 0 };
 [[maybe_unused]] static alignas(16) u32 C_S16_MAX[4] = { 0x7FFF, 0, 0, 0 };
@@ -54,18 +52,6 @@ typedef struct {
 // The suite's SET_M(rd, p): the 128 bits at p
 #define SET_M(rd, p) memcpy((rd).w, (p), sizeof((rd).w))
 
-// The suite's PRINT_R(rt, newline)
-#define PRINT_R(rt, newline)                                                                       \
-    do {                                                                                           \
-        AtPrintf("%08x %08x %08x %08x", (unsigned)(rt).w[3], (unsigned)(rt).w[2],                  \
-                 (unsigned)(rt).w[1], (unsigned)(rt).w[0]);                                        \
-        if (newline) {                                                                             \
-            AtPrintf("\n");                                                                        \
-        }                                                                                          \
-    } while (0)
-
-// A u128 read as the suite's (u32) casts read one: its lowest word
-#define LOW32(r) ((r).w[0])
 
 // The suite's register-to-register forms (alu.cpp's RRR, RRI and RI and their $0 twins ZRR, ZRI
 // and ZI): rd, rs and rt in $12, $13 and $14, the instruction as the suite wrote it
