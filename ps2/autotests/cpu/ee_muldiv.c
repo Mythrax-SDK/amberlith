@@ -295,6 +295,10 @@ void AtCpuEeMuldiv(void) {
     test_divu();
     test_div1();
     test_divu1();
+    // The suite's build gave test_madd's rd the register that held test_divu1's rt, whose upper
+    // words (C_ONEONEONEONE's) madd's first cases print; the console's "madd 0, 0: 00000001
+    // 00000001 ..." is that register, which the slot takes here
+    rd = rt;
     test_madd();
     test_maddu();
     test_madd1();
