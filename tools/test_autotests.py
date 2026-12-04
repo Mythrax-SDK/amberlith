@@ -4,8 +4,10 @@
 emulator that prints what each program file asks: a program whose output is the console's passes, CRLF read as LF;
 one that differs fails with its first different line; one past its time, one whose emulator does not start, one with
 no output file and a PS2 program with no end line are crashes, never skips; ps2autotests' output is read up to its
-"-- TEST END" line; the report lines, the summary and the recomp-run/1 file say the same; a checkout at another commit
-and --recomp without a commit are refused."""
+"-- TEST END" line; a ps3autotests program runs from a copy of its folder as /app_home and reads the files beside
+it; a known difference makes a fail that says so, and any other difference beside it a plain fail; the report lines,
+the summary and the recomp-run/1 file say the same; a checkout at another commit and --recomp without a commit are
+refused."""
 
 import importlib.util
 import io
@@ -22,7 +24,8 @@ SPEC = importlib.util.spec_from_file_location("autotests", os.path.join(HERE, "a
 tool = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(tool)
 
-# The fake emulator: its program is JSON saying what to print to standard output, the tty file and output.txt,
+# The fake emulator: its program is JSON saying what to print to standard output, the tty file and output.txt (in
+# the program's own folder, as a PS3 program writes /app_home/output.txt), which file beside it to print to the tty,
 # how long to sleep and what to exit with
 EMULATOR = r'''
 import json, os, sys, time
@@ -31,9 +34,10 @@ p = json.load(open(program))
 time.sleep(p.get("sleep", 0))
 if "tty" in p:
     open(tty, "w", newline="").write(p["tty"])
+if "read" in p:
+    open(tty, "w", newline="").write(open(os.path.join(os.path.dirname(program), p["read"])).read())
 if "file" in p:
-    os.makedirs(os.path.join(root, "app"), exist_ok=True)
-    open(os.path.join(root, "app", "output.txt"), "w", newline="").write(p["file"])
+    open(os.path.join(os.path.dirname(program), "output.txt"), "w", newline="").write(p["file"])
 sys.stdout.write(p.get("stdout", ""))
 sys.exit(p.get("exit", 0))
 '''
@@ -58,10 +62,13 @@ class Autotests(unittest.TestCase):
         with open(self.emulator, "w") as f:
             f.write(EMULATOR)
         self.saved = {name: dict(s) for name, s in tool.SUITES.items()}
+        self.saved_known = tool.KNOWN
+        tool.KNOWN = {}
 
     def tearDown(self):
         for name, s in self.saved.items():
             tool.SUITES[name].update(s)
+        tool.KNOWN = self.saved_known
         self.tmp.cleanup()
 
     def suite(self, name, files):
@@ -88,12 +95,14 @@ class Autotests(unittest.TestCase):
         lines = read_lines(report) if os.path.isfile(report) else []
         return code, lines, err.getvalue()
 
-    def ps3(self, programs):
+    def ps3(self, programs, beside=None):
         files = {}
         for folder, (program, expected) in programs.items():
             base = f"tests/{folder}/{os.path.basename(folder)}"
             files[base + ".ppu.elf"] = json.dumps(program)
             files[base + ".expected"] = expected
+        for path, text in (beside or {}).items():
+            files[f"tests/{path}"] = text
         return self.suite("ps3autotests", files)
 
     def test_ps3_programs_judged_by_the_consoles_output(self):
@@ -111,7 +120,8 @@ class Autotests(unittest.TestCase):
         self.assertEqual(cases["cpu/ppu_float_load"]["result"], "fail")
         self.assertEqual(cases["cpu/ppu_float_load"]["detail"], "line 2 is 'f 3', the console printed 'f 2'")
         self.assertTrue(all(c["expected_from"] == "console" and c["tier"] == "exact" for c in cases.values()))
-        self.assertEqual(lines[-1], {"type": "summary", "passed": 2, "failed": 1, "skipped": 0, "crashed": 0})
+        self.assertEqual(lines[-1], {"type": "summary", "passed": 2, "failed": 1, "skipped": 0, "crashed": 0,
+                                     "known": 0})
 
     def test_crashes_are_never_skips(self):
         where = self.ps3({
@@ -126,11 +136,58 @@ class Autotests(unittest.TestCase):
         self.assertEqual((cases["cpu/basic"]["result"], cases["cpu/basic"]["detail"]),
                          ("crash", "stopped at the time limit of 1.0 s"))
         self.assertEqual(cases["cpu/ppu_branch"]["result"], "crash")
-        self.assertIn("the program wrote no output.txt under", cases["cpu/ppu_branch"]["detail"])
+        self.assertRegex(cases["cpu/ppu_branch"]["detail"], r"^the program wrote no .*/app_home/output.txt \(exit 0\)$")
+        with open(os.path.join(self.root, "work", "runs", "ps3autotests", "cpu", "ppu_branch", "emulator.log")) as f:
+            self.assertEqual(f.read(), "no file\n")
         self.assertEqual(cases["lv2/sys_process"]["result"], "crash")
         self.assertIn("the emulator exited 3; line 1 is 'ok', the console printed 'other'",
                       cases["lv2/sys_process"]["detail"])
         self.assertEqual(lines[-1]["skipped"], 0)
+
+    def test_the_programs_folder_is_its_app_home(self):
+        where = self.ps3({"lv2/sys_process": ({"read": "PARAM.SFO"}, "the program's own file\n")},
+                         beside={"lv2/sys_process/PARAM.SFO": "the program's own file\n"})
+        code, lines, err = self.run_tool("ps3autotests", "--suite-dir", where, "--only", "lv2/sys_process")
+        self.assertEqual((code, lines[0]["result"]), (0, "pass"), err)
+        self.assertFalse(os.path.exists(os.path.join(where, "tests", "lv2", "sys_process", "output.txt")))
+
+    def test_known_differences(self):
+        want = "".join(f"fadds ([{i:02d}]) -> 3F80000070727800 [00004000 : 00000000]\n" for i in range(4))
+        # lines 2 to 4 are the known ones: their low words differ, line 1's is the console's
+        only_known = "".join(line if i == 0 else line.replace("70727800", "00000000")
+                             for i, line in enumerate(want.splitlines(keepends=True)))
+        another = only_known.replace("([03]) -> 3F800000", "([03]) -> 3F800001")
+        outside = want.replace("([00]) -> 3F80000070727800", "([00]) -> 3F80000000000000")
+        where = self.ps3({
+            "cpu/ppu_float_arithmetic": ({"file": only_known}, want),
+            "cpu/ppu_float_conversion": ({"file": another}, want),
+            "cpu/ppu_float_compare": ({"file": outside}, want),
+            "lv2/sys_process": ({"tty": "same\nwhatever bytes\n"}, "same\n01 00 04\n"),
+        })
+        reason = "the low word is the stack's"
+        tool.KNOWN = {"ps3autotests": {name: {"where": ((2, 4, tool.FLOAT_LOW_WORD),), "why": reason}
+                                       for name in ("cpu/ppu_float_arithmetic", "cpu/ppu_float_conversion",
+                                                    "cpu/ppu_float_compare")}}
+        tool.KNOWN["ps3autotests"]["lv2/sys_process"] = {"where": ((2, 2, None),), "why": "a whole line"}
+        code, lines, err = self.run_tool("ps3autotests", "--suite-dir", where, "--only", "cpu/ppu_float_arithmetic",
+                                         "cpu/ppu_float_conversion", "cpu/ppu_float_compare", "lv2/sys_process")
+        cases = {c["name"]: c for c in lines if c["type"] == "case"}
+        known = cases["cpu/ppu_float_arithmetic"]
+        self.assertEqual((known["result"], known["known"], known["known_from"]), ("fail", reason, tool.KNOWN_FROM))
+        self.assertEqual(known["detail"], "3 lines differ, each only as documented: line 2 is "
+                                          "'fadds ([01]) -> 3F80000000000000 [00004000 : 00000000]', the console "
+                                          "printed 'fadds ([01]) -> 3F80000070727800 [00004000 : 00000000]'")
+        other = cases["cpu/ppu_float_conversion"]
+        self.assertEqual(other["result"], "fail")
+        self.assertNotIn("known", other)
+        self.assertTrue(other["detail"].startswith("line 4 is 'fadds ([03]) -> 3F80000100000000"), other["detail"])
+        self.assertTrue(other["detail"].endswith("(a difference the documented ones do not explain)"))
+        self.assertNotIn("known", cases["cpu/ppu_float_compare"])
+        self.assertTrue(cases["cpu/ppu_float_compare"]["detail"].startswith("line 1 is"))
+        self.assertEqual((cases["lv2/sys_process"]["result"], cases["lv2/sys_process"]["known"]),
+                         ("fail", "a whole line"))
+        self.assertEqual(lines[-1], {"type": "summary", "passed": 0, "failed": 4, "skipped": 0, "crashed": 0,
+                                     "known": 2})
 
     def test_an_emulator_that_does_not_start(self):
         where = self.ps3({"cpu/basic": ({"tty": "x\n"}, "x\n")})

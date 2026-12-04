@@ -14,17 +14,23 @@ SUITE is ps2autotests, ps3autotests or pspautotests. TEMPLATE is the emulator's 
 words formatted with {program} (the program's absolute path), {tty} (a file the emulator writes the guest's console
 output to), {root} (an empty folder for the guest's files) and {work} (the program's own folder under --work). Each
 program's output is taken where its suite's own runner takes it: the emulator's standard output, the {tty} file, or
-the file the program writes (ps3autotests' output.txt, found under {root} or beside the program); with
+the file the program writes (ps3autotests' output.txt, in its /app_home: a ps3autotests program runs from a copy of
+its folder at {root}/app_home, the files it reads beside it, as the PS3's /app_home is the program's own folder); with
 --output-prefix, an emulator that prints the guest's console among its own lines (xspe's "tty: ") gives the lines
-that start with it, without it. It is compared with
-the program's .expected as that runner does: text, with CRLF read as LF; ps2autotests' output ends at its
-"-- TEST END" line. A program's line is a pass when the two are the same, a fail with the first line that differs
-when they are not, and a crash with the reason when the emulator did not start, ended with an error or a signal
-before the program finished, or was stopped at --timeout (default 60): never a skip.
+that start with it, without it. Everything the emulator printed is kept in the program's folder under --work, as
+emulator.log. The output is compared with the program's .expected as that runner does: text, with CRLF read as LF;
+ps2autotests' output ends at its "-- TEST END" line. A program's line is a pass when the two are the same, a fail
+with the first line that differs when they are not, and a crash with the reason when the emulator did not start,
+ended with an error or a signal before the program finished, or was stopped at --timeout (default 60): never a skip.
+
+A few programs print what no machine is asked to give: bytes the console's stack or firmware held, a race the
+console's timing decided. Those differences are listed (KNOWN, from KNOWN_FROM) by line and by the part of the line
+they are in; a program whose every difference is one of them is a fail that says so ("known", with the reason and
+where it is documented), and one with any other difference is a plain fail naming the first of those.
 
 --report writes Amberlith's report lines (docs/Report.md), one case a program, its suite the SUITE, its name the
 program's path in the suite, judged exactly against the console's own output ("expected_from":"console"), then the
-summary. --recomp writes the run as recomp-run/1 for RecompReady, with --project (default xspe), --build-kind
+summary, whose "known" counts the known failures among the failed. --recomp writes the run as recomp-run/1 for RecompReady, with --project (default xspe), --build-kind
 (main, pr, nightly or release; default main), --build-commit, --pr, --tag, --machine-key, --machine-kind (default pc)
 and --machine-cpu describing the emulator's build and the machine.
 
@@ -37,6 +43,7 @@ import datetime
 import json
 import os
 import platform
+import re
 import shutil
 import signal
 import subprocess
@@ -64,7 +71,8 @@ SUITES = {
 }
 
 # ps3autotests' run-tests.py: the programs it runs, each with where its output goes (the ones it leaves out, it says
-# why: too long, or a wrong .expected)
+# why: too long, or a wrong .expected); and two RSX programs it does not list, whose console output the suite holds,
+# as xspe's own run of the suite takes them (KNOWN_FROM)
 PS3_PROGRAMS = (
     ("tests/cpu/basic", "tty"),
     ("tests/cpu/ppu_branch", "file"),
@@ -82,9 +90,51 @@ PS3_PROGRAMS = (
     ("tests/lv2/sys_event_flag", "tty"),
     ("tests/lv2/sys_process", "tty"),
     ("tests/lv2/sys_semaphore", "tty"),
+    ("tests/rsx/methods_pfifo_puller", "file"),
+    ("tests/rsx/methods_sce_driver", "file"),
 )
 
 PS2_END = "-- TEST END"
+
+# Where the known differences below are documented: xspe registers these programs as failures it expects, each with
+# its reason, at this commit of its main
+KNOWN_FROM = "scarletnx/xspe tests/sys/ps3/auto/tests.cmake at 7250ce7b"
+
+# A float result printed as %016llX over a 4-byte float: its high word is the float, its low word whatever the stack
+# held past it
+FLOAT_LOW_WORD = r"-> [0-9A-F]{8}([0-9A-F]{8}) \["
+
+# Per suite and program: where a known difference may be, each a line range (from 1, both ends in) and a pattern
+# whose first group is the part of such a line that may differ (None: the whole line), and why
+KNOWN = {
+    "ps3autotests": {
+        # The lines its ITERATE1F, 2F and 3F blocks print, 20 or 400 a block, counted from its source
+        "cpu/ppu_float_arithmetic": {
+            "where": tuple((lo, hi, FLOAT_LOW_WORD) for lo, hi in (
+                (801, 1600), (2401, 3200), (4001, 4800), (5601, 6400), (6441, 6520), (8161, 8960), (9761, 10560),
+                (11361, 12160), (12961, 13760))),
+            "why": "a single-precision result is printed as a u64 read over the 4-byte float, whose low word is what "
+                   "the console's stack held there (words its firmware left)",
+        },
+        "cpu/ppu_float_conversion": {
+            "where": tuple((lo, hi, FLOAT_LOW_WORD) for lo, hi in (
+                (41, 80), (121, 160), (201, 240), (281, 320), (361, 400), (441, 480))),
+            "why": "a single-precision result is printed as a u64 read over the 4-byte float, whose low word is what "
+                   "the console's stack held there (words its firmware left)",
+        },
+        # 17> and 18>: the count of SYS_FS_FD_OBJECT, the 16th; line 27: the PARAM.SFO bytes
+        "lv2/sys_process": {
+            "where": ((20, 21, r"^1[78]>(?: \d+){15} (\d+)"), (27, 27, None)),
+            "why": "the console still counts a file descriptor object after fclose, and gives 64 undocumented bytes "
+                   "for _sys_process_get_paramsfo",
+        },
+        # The four reads of the flip status at 0x1100: its top hex digit, which holds the queued bit
+        "rsx/methods_sce_driver": {
+            "where": tuple((n, n, r"^Flip Status \[DRIVER_INFO @ 0x1100\]: 0x([0-9A-F])") for n in (78, 94, 111, 127)),
+            "why": "the console's vblank on head 1 raced the test and cleared the queued bit before the read (timing)",
+        },
+    },
+}
 
 
 class Refused(Exception):
@@ -161,49 +211,74 @@ def first_difference(got, want):
     return "the outputs are the same"
 
 
+def known_differences(got, want, known):
+    """-> (how many lines differ, the first difference KNOWN does not explain, or None)"""
+    a, b = got.split("\n"), want.split("\n")
+    if len(a) != len(b):
+        return 0, first_difference(got, want)
+
+    def masked(part, line):
+        m = re.search(part, line)
+        return line[: m.start(1)] + line[m.end(1) :] if m else None
+
+    count = 0
+    for i, (x, y) in enumerate(zip(a, b)):
+        if x == y:
+            continue
+        count += 1
+        parts = [part for lo, hi, part in known["where"] if lo <= i + 1 <= hi]
+        if not parts or (parts[0] and (masked(parts[0], x) is None or masked(parts[0], x) != masked(parts[0], y))):
+            return count, f"line {i + 1} is {x[:120]!r}, the console printed {y[:120]!r}"
+    return count, None
+
+
 def guest_lines(data, prefix):
     """the lines of DATA that start with PREFIX, without it: the guest's console among an emulator's own lines"""
     keep = [line[len(prefix) :] for line in text(data).split("\n") if line.startswith(prefix)]
     return ("\n".join(keep) + "\n").encode() if keep else b""
 
 
-def run_one(name, program, expected, where, template, work, seconds, prefix=None):
-    """-> (result, detail) for one program"""
+def run_one(name, rel, program, expected, where, template, work, seconds, prefix=None):
+    """-> (result, detail, known) for one program, KNOWN the documented reason for a known failure, else None"""
     if not os.path.isfile(program):
-        return "crash", f"no program at {program}"
+        return "crash", f"no program at {program}", None
     os.makedirs(work, exist_ok=True)
     tty, root = os.path.join(work, "tty.log"), os.path.join(work, "root")
     os.makedirs(root, exist_ok=True)
+    if name == "ps3autotests":
+        home = os.path.join(root, "app_home")
+        shutil.copytree(os.path.dirname(program), home)
+        program = os.path.join(home, os.path.basename(program))
     words = [w.format(program=os.path.abspath(program), tty=tty, root=root, work=work) for w in template]
     try:
         proc = subprocess.Popen(words, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=work,
                                 start_new_session=True)
     except OSError as error:
-        return "crash", f"the emulator did not start: {error}"
+        return "crash", f"the emulator did not start: {error}", None
+    log = os.path.join(work, "emulator.log")
     try:
         stdout, _ = proc.communicate(timeout=seconds)
     except subprocess.TimeoutExpired:
         os.killpg(proc.pid, signal.SIGKILL)
-        proc.communicate()
-        return "crash", f"stopped at the time limit of {seconds} s"
+        stdout, _ = proc.communicate()
+        with open(log, "wb") as f:
+            f.write(stdout)
+        return "crash", f"stopped at the time limit of {seconds} s", None
+    with open(log, "wb") as f:
+        f.write(stdout)
     if proc.returncode < 0:
-        return "crash", f"the emulator ended on signal {-proc.returncode}"
+        return "crash", f"the emulator ended on signal {-proc.returncode}", None
     if where == "tty":
         if not os.path.isfile(tty):
-            return "crash", f"the emulator wrote no console output to {tty} (exit {proc.returncode})"
+            return "crash", f"the emulator wrote no console output to {tty} (exit {proc.returncode})", None
         with open(tty, "rb") as f:
             got = f.read()
     elif where == "file":
-        found = [os.path.join(d, "output.txt") for d, _, fs in os.walk(root) if "output.txt" in fs]
-        beside = os.path.join(os.path.dirname(program), "output.txt")
-        if not found and os.path.isfile(beside):
-            found = [beside]
-        if not found:
-            return "crash", f"the program wrote no output.txt under {root} or beside it (exit {proc.returncode})"
-        with open(found[0], "rb") as f:
+        output = os.path.join(root, "app_home", "output.txt")
+        if not os.path.isfile(output):
+            return "crash", f"the program wrote no {output} (exit {proc.returncode})", None
+        with open(output, "rb") as f:
             got = f.read()
-        if found[0] == beside:
-            os.remove(beside)
     else:
         got = stdout
     if prefix:
@@ -213,27 +288,37 @@ def run_one(name, program, expected, where, template, work, seconds, prefix=None
     got_text = text(got)
     if name == "ps2autotests":
         if PS2_END not in got_text:
-            return "crash", f"the program's output has no {PS2_END!r} line (exit {proc.returncode})"
+            return "crash", f"the program's output has no {PS2_END!r} line (exit {proc.returncode})", None
         # what the program printed up to the end of its last line, as gentest.py reads it
         end = got_text.find("\n", got_text.index(PS2_END))
         got_text = got_text[: end + 1] if end >= 0 else got_text + "\n"
         want = want if want.endswith("\n") else want + "\n"
     if got_text == want:
-        return "pass", ""
+        return "pass", "", None
     if proc.returncode != 0:
-        return "crash", f"the emulator exited {proc.returncode}; {first_difference(got_text, want)}"
-    return "fail", first_difference(got_text, want)
+        return "crash", f"the emulator exited {proc.returncode}; {first_difference(got_text, want)}", None
+    known = KNOWN.get(name, {}).get(rel)
+    if known:
+        count, other = known_differences(got_text, want, known)
+        if other is None:
+            return "fail", f"{count} lines differ, each only as documented: {first_difference(got_text, want)}", \
+                known["why"]
+        return "fail", f"{other} (a difference the documented ones do not explain)", None
+    return "fail", first_difference(got_text, want), None
 
 
 def report_lines(name, results):
     lines = []
-    for rel, result, detail in results:
-        lines.append(json.dumps({"type": "case", "suite": name, "name": rel, "tier": "exact",
-                                 "expected_from": "console", "result": result, "detail": detail},
-                                separators=(",", ":")))
-    count = {r: sum(1 for _, x, _ in results if x == r) for r in ("pass", "fail", "crash")}
+    for rel, result, detail, known in results:
+        case = {"type": "case", "suite": name, "name": rel, "tier": "exact", "expected_from": "console",
+                "result": result, "detail": detail}
+        if known:
+            case.update(known=known, known_from=KNOWN_FROM)
+        lines.append(json.dumps(case, separators=(",", ":")))
+    count = {r: sum(1 for _, x, _, _ in results if x == r) for r in ("pass", "fail", "crash")}
     lines.append(json.dumps({"type": "summary", "passed": count["pass"], "failed": count["fail"], "skipped": 0,
-                             "crashed": count["crash"]}, separators=(",", ":")))
+                             "crashed": count["crash"], "known": sum(1 for *_, k in results if k)},
+                            separators=(",", ":")))
     return lines
 
 
@@ -259,7 +344,7 @@ def recomp_run(name, results, args, started, seconds):
         "seconds": round(seconds, 1),
         "outcome": "finished",
         "suite": {"name": name, "version": SUITES[name]["commit"][:12],
-                  "cases": [{"suite": name, "name": rel, "result": result} for rel, result, _ in results]},
+                  "cases": [{"suite": name, "name": rel, "result": result} for rel, result, _, _ in results]},
     }
 
 
@@ -300,7 +385,8 @@ def main(argv=None):
         return 2
     progs = [p for p in progs if not args.only or any(p[0].startswith(o) for o in args.only)]
     if not progs:
-        print(f"autotests: no program of {args.suite} starts with {' or '.join(args.only)}", file=sys.stderr)
+        print(f"autotests: no program of {args.suite} at {root} starts with {' or '.join(args.only)}"
+              if args.only else f"autotests: {root} holds no program of {args.suite}", file=sys.stderr)
         return 2
     template = args.emulator.split()
     started, t0 = datetime.datetime.now(datetime.timezone.utc), time.monotonic()
@@ -309,10 +395,11 @@ def main(argv=None):
         work = os.path.join(args.work, "runs", args.suite, rel)
         if os.path.isdir(work):
             shutil.rmtree(work)
-        result, detail = run_one(args.suite, exe, expected, where, template, work, args.timeout,
-                                 args.output_prefix)
-        results.append((rel, result, detail))
-        print(f"autotests: {rel}: {result}{': ' + detail if detail else ''}", file=sys.stderr)
+        result, detail, known = run_one(args.suite, rel, exe, expected, where, template, work, args.timeout,
+                                        args.output_prefix)
+        results.append((rel, result, detail, known))
+        print(f"autotests: {rel}: {result}{' (known)' if known else ''}{': ' + detail if detail else ''}",
+              file=sys.stderr)
     lines = report_lines(args.suite, results)
     if args.report:
         with open(args.report, "w") as f:
@@ -322,7 +409,7 @@ def main(argv=None):
     if args.recomp:
         with open(args.recomp, "w") as f:
             json.dump(recomp_run(args.suite, results, args, started, time.monotonic() - t0), f, indent=1)
-    return 0 if all(r == "pass" for _, r, _ in results) else 1
+    return 0 if all(r == "pass" for _, r, _, _ in results) else 1
 
 
 if __name__ == "__main__":
