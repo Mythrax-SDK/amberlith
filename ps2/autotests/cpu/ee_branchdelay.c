@@ -218,7 +218,9 @@
 
         "move    $10, $31\n"
         "la      $8, target2_%=\n"
-        "jalr    $8, $8\n"
+        // jalr $8, $8, which GAS refuses (rd the same as rs), as its encoding, as the suite
+        // writes div as a .word
+        ".word 0x01004009\n"
         "nop\n"
 
         "target1_%=:\n"
