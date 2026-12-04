@@ -608,6 +608,11 @@ void RunReferenceLibc(void);
 /// part of the reference suite.
 void RunReferenceClocks(void);
 
+/// The judge of the consoles' own suites ported into this program (source/autotestsref.c): what it
+/// takes as the console's output and what it names when it is not, against answers worked out by
+/// hand: part of the reference suite.
+void RunReferenceAutotests(void);
+
 /// The GBA video suite's judges (source/gbavideoref.c) against a frame, interrupts and stores worked
 /// out by hand from GBATEK, and against what a machine that breaks one of its rules would show.
 void RunReferenceGbaVideo(void);
