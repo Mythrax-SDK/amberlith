@@ -58,6 +58,8 @@ typedef struct {
     /// Each source's reads: absent or refused, with what the machine said.
     PlatformClockRead state[CLOCKS_SOURCES_MAX];
     char why[CLOCKS_SOURCES_MAX][128];
+    /// The step each counter's reads showed, nought for none: what one read can be off by
+    uint64_t step_seen[CLOCKS_SOURCES_MAX];
     /// The stretch: whether it ran, over vertical blanks or the first source's time, and what
     /// every counter counted over it.
     bool stretched;
@@ -149,6 +151,15 @@ static void Unread(const char *name, size_t index) {
     } else {
         ReportCase(SUITE, name, CHECK_EXACT, false, g_clocks.why[index]);
     }
+}
+
+/// The counts one read of source @p index can be off by: the step its reads showed, or its
+/// documented one, whichever is larger, and one at least.
+static uint64_t Quantum(size_t index) {
+    const uint64_t seen = g_clocks.step_seen[index];
+    const uint64_t documented = SourceAt(index)->step;
+    const uint64_t larger = seen > documented ? seen : documented;
+    return larger > 0u ? larger : 1u;
 }
 
 /// The first source's counts in @p ms milliseconds, at its documented rate.
@@ -248,6 +259,9 @@ static void Steps(size_t index) {
     // The same reads: the case starts and ends with nothing more asked of the machine.
     if (!Begin(step_name)) {
         return;
+    }
+    if (steps.moved > 0u) {
+        g_clocks.step_seen[index] = steps.zeros > 0u ? steps.smallest : steps.divisor;
     }
     char said[REPORT_KEPT_DETAIL];
     const ClocksVerdict verdict = ClocksJudgeStep(&steps, source->step, said, sizeof(said));
@@ -533,8 +547,8 @@ static void Rate(size_t index) {
     }
     char said[REPORT_KEPT_DETAIL];
     const ClocksVerdict verdict =
-        ClocksJudgeRate(g_clocks.counted[index], g_clocks.counted[0], g_clocks.per_blank,
-                        BlankRate(), RateOf(source), said, sizeof(said));
+        ClocksJudgeRate(g_clocks.counted[index], Quantum(index), g_clocks.counted[0],
+                        g_clocks.per_blank, BlankRate(), RateOf(source), said, sizeof(said));
     Cite(said, sizeof(said), source->rate_from);
     Verdict(name, CHECK_LEVEL, verdict, said);
 }
@@ -593,8 +607,8 @@ static void Agree(size_t index) {
     }
     char said[REPORT_KEPT_DETAIL];
     const ClocksVerdict verdict =
-        ClocksJudgeAgree(g_clocks.counted[index], RateOf(source), g_clocks.counted[0],
-                         RateOf(SourceAt(0)), said, sizeof(said));
+        ClocksJudgeAgree(g_clocks.counted[index], Quantum(index), RateOf(source),
+                         g_clocks.counted[0], Quantum(0), RateOf(SourceAt(0)), said, sizeof(said));
     Cite(said, sizeof(said), source->rate_from);
     Verdict(name, CHECK_LEVEL, verdict, said);
 }

@@ -36,8 +36,17 @@ static double PartsOff(double got, double want) {
     return (got / want - 1.0) * 1000000.0;
 }
 
-static bool WithinParts(double parts, uint32_t bound) {
-    return parts <= (double)bound && parts >= -(double)bound;
+static bool WithinParts(double parts, double bound) {
+    return parts <= bound && parts >= -bound;
+}
+
+/// One step's share of a count, in parts in a million.
+static double StepShare(uint64_t counted, uint64_t quantum) {
+    return counted > 0u ? (double)(quantum > 0u ? quantum : 1u) * 1000000.0 / (double)counted : 0.0;
+}
+
+double ClocksBound(uint64_t counted, uint64_t quantum) {
+    return (double)CLOCKS_RATE_PPM + StepShare(counted, quantum);
 }
 
 static bool Documented(ClocksRate rate) {
@@ -162,8 +171,9 @@ double ClocksPerBlank(const uint64_t at_edge[], const uint32_t edge[], uint32_t 
     return spread > 0.0 ? across / spread : 0.0;
 }
 
-ClocksVerdict ClocksJudgeRate(uint64_t counted, uint64_t first_counted, double per_blank,
-                              ClocksRate beat, ClocksRate documented, char *out, size_t out_size) {
+ClocksVerdict ClocksJudgeRate(uint64_t counted, uint64_t quantum, uint64_t first_counted,
+                              double per_blank, ClocksRate beat, ClocksRate documented, char *out,
+                              size_t out_size) {
     if (per_blank <= 0.0 || first_counted == 0u) {
         snprintf(out, out_size, "counted %llu with no vertical blank to count over",
                  (unsigned long long)counted);
@@ -190,12 +200,13 @@ ClocksVerdict ClocksJudgeRate(uint64_t counted, uint64_t first_counted, double p
         return CLOCKS_UNREFERENCED;
     }
     const double parts = PartsOff(got, PerSecond(documented));
+    const double bound = ClocksBound(counted, quantum);
     snprintf(out, out_size,
              "counted %llu over %.3f vertical blanks at %s a second: %.1f a second, %+.1f parts in "
-             "a million from the documented %s, within %lu",
-             (unsigned long long)counted, blanks, beat_text, got, parts, want,
-             (unsigned long)CLOCKS_RATE_PPM);
-    return WithinParts(parts, CLOCKS_RATE_PPM) ? CLOCKS_PASS : CLOCKS_FAIL;
+             "a million from the documented %s, within %.1f (%lu and a step of %llu)",
+             (unsigned long long)counted, blanks, beat_text, got, parts, want, bound,
+             (unsigned long)CLOCKS_RATE_PPM, (unsigned long long)quantum);
+    return WithinParts(parts, bound) ? CLOCKS_PASS : CLOCKS_FAIL;
 }
 
 ClocksVerdict ClocksJudgeVblank(double per_blank, uint32_t edges, ClocksRate first_rate,
@@ -227,10 +238,11 @@ ClocksVerdict ClocksJudgeVblank(double per_blank, uint32_t edges, ClocksRate fir
              "a vertical blank is %.1f counts of the first source over %lu edges: %.4f a second, "
              "%+.1f parts in a million from the documented %s, within %lu",
              per_blank, (unsigned long)edges, got, parts, want, (unsigned long)CLOCKS_RATE_PPM);
-    return WithinParts(parts, CLOCKS_RATE_PPM) ? CLOCKS_PASS : CLOCKS_FAIL;
+    return WithinParts(parts, (double)CLOCKS_RATE_PPM) ? CLOCKS_PASS : CLOCKS_FAIL;
 }
 
-ClocksVerdict ClocksJudgeAgree(uint64_t counted, ClocksRate rate, uint64_t first_counted,
+ClocksVerdict ClocksJudgeAgree(uint64_t counted, uint64_t quantum, ClocksRate rate,
+                               uint64_t first_counted, uint64_t first_quantum,
                                ClocksRate first_rate, char *out, size_t out_size) {
     if (first_counted == 0u) {
         snprintf(out, out_size, "the first source did not move while this one counted %llu",
@@ -253,12 +265,14 @@ ClocksVerdict ClocksJudgeAgree(uint64_t counted, ClocksRate rate, uint64_t first
     }
     const double seconds = SecondsOf(counted, rate);
     const double parts = PartsOff(seconds, first_seconds);
+    const double bound = ClocksBound(counted, quantum) + StepShare(first_counted, first_quantum);
     snprintf(out, out_size,
              "counted %llu, %.6f s, while the first source counted %llu, %.6f s: %+.1f parts in "
-             "a million, within %lu",
+             "a million, within %.1f (%lu and steps of %llu and %llu)",
              (unsigned long long)counted, seconds, (unsigned long long)first_counted,
-             first_seconds, parts, (unsigned long)CLOCKS_RATE_PPM);
-    return WithinParts(parts, CLOCKS_RATE_PPM) ? CLOCKS_PASS : CLOCKS_FAIL;
+             first_seconds, parts, bound, (unsigned long)CLOCKS_RATE_PPM,
+             (unsigned long long)quantum, (unsigned long long)first_quantum);
+    return WithinParts(parts, bound) ? CLOCKS_PASS : CLOCKS_FAIL;
 }
 
 ClocksVerdict ClocksJudgeReported(uint64_t reported, ClocksRate documented, double counted,
@@ -361,5 +375,5 @@ ClocksVerdict ClocksJudgeDate(const ClocksDate *date, uint32_t wanted, ClocksRat
              "first source: %+.1f parts in a million, within %lu",
              (unsigned long long)date->from, (unsigned long long)date->to,
              (unsigned long long)seconds, first_seconds, parts, (unsigned long)CLOCKS_DATE_PPM);
-    return WithinParts(parts, CLOCKS_DATE_PPM) ? CLOCKS_PASS : CLOCKS_FAIL;
+    return WithinParts(parts, (double)CLOCKS_DATE_PPM) ? CLOCKS_PASS : CLOCKS_FAIL;
 }

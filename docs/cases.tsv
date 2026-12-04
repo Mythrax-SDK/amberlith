@@ -872,6 +872,7 @@ reference	clocks: the rate judge holds sources and blanks to 500 parts in a mill
 reference	clocks: sources agree over a stretch, one on another clock or speed does not; a reported rate is the documented one	judge	none	-	host
 reference	clocks: the sleep judge refuses a try that ends early and a middle try 2 ms late, and takes one late try	judge	none	-	host
 reference	clocks: the date judge takes a second at a time with the first source, and refuses another speed, a jump or a step back	judge	none	-	host
+reference	clocks: a clock in coarse steps is held to 500 parts in a million and a step's share of its count	judge	none	-	host
 cpu	clz counts each of sixteen 8-bit lanes	cpu	exact	spec	nro
 cpu	clz counts each of eight 16-bit lanes	cpu	exact	spec	nro
 cpu	clz counts each of four 32-bit lanes	cpu	exact	spec	nro
