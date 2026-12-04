@@ -37,6 +37,12 @@ static const Ps1Step PS1_STEPS[] = {
 };
 
 int main(void) {
+    // The version and the commit first, as the other frontends show them on their screens: the
+    // build's name, in the note after, is the tag alone on a tagged commit
+    char hello[96];
+    const int said =
+        snprintf(hello, sizeof(hello), "Amberlith %s (%s)", AMBERLITH_VERSION, AMBERLITH_HASH);
+    PlatformLog(hello, (size_t)said);
     // No file system: the report says so in a note and goes on, every line on the TTY
     ReportOpen("/amberlith/report.jsonl");
     ReportNote("Amberlith %s (%s) starting", AMBERLITH_VERSION, AMBERLITH_BUILD);
