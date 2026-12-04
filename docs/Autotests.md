@@ -125,9 +125,13 @@ again: `ps1/ps1tests/`, each program a case of the suite `ps1tests`, named as th
 
 | Program | What it asks |
 |---|---|
+| `cpu/code-in-io` | whether a function copied to the RAM, the scratchpad and the I/O ports runs there or its fetch is a bus error |
+| `cpu/cop` | which coprocessors' instructions raise an exception with the coprocessor's bit in SR clear, and with it set |
+| `dma/dpcr` | whether DMA channel 4 reads the sound RAM with its enable bit in DPCR set and with it clear |
 | `dma/otc-test` | DMA channel 6: the ordering table it writes, the control bits it ignores and the ones it keeps |
 | `gpu/gp0-e1` | whether GP0(E1h), GPUSTAT and a textured polygon's texture page are one register |
 | `gpu/mask-bit` | the mask bit GP0(E6h) sets on a pixel and holds a pixel by |
+| `spu/memory-transfer` | the sound RAM written through the FIFO and by DMA channel 4 and read back by it, the time a transfer of 1024 bytes takes, the control bits SPUSTAT copies |
 
 Each program is the suite's in this program's C, every test as the suite wrote it and under the suite's name for it,
 which the console's output prints. Where this build differs, and only there:
@@ -136,15 +140,44 @@ which the console's output prints. Where this build differs, and only there:
   and from the suite's `common/` is written here over the registers as psx-spx maps them (`ps1/ps1tests/hw.c`): the
   reads and writes, the DMA's control words, the GPU's reset and display, and a primitive's words sent to GP0 once
   GPUSTAT says the GPU takes a command, as the SDK's `DrawPrim` sends them;
-- no instruction is written in the C: the BIOS's two system calls are functions of `ps1/ps1tests/bios.S`, so a
-  compiler with no inline assembly builds the programs;
-- every wait has a limit (`PT_WAIT` looks), so a machine that never answers fails its program's line and does not hang
-  the run;
+- no machine instruction is written in the C: each instruction a program asks about, each access to COP0 and each
+  BIOS call is a function of an assembly file beside it (`bios.S`, `cop0.S`, `cpu_cop_code.S`,
+  `cpu_code_in_io_code.S`), which the C calls;
+- the suite learns of an exception from the BIOS, by hooking its A(40h) and reading its thread's block; here the
+  general exception vector at `0x80000080` jumps to the port's own handler while `cpu/cop` or `cpu/code-in-io` runs
+  (`exception.c`, `cop0.S`), which does as the suite's does: it notes the exception's code and goes on after the
+  instruction, or at `$ra` for a bus error on a fetch. An interrupt and a system call it leaves to the BIOS, by the
+  jump the vector held, which is put back after;
+- `dma/dpcr` and `spu/memory-transfer` start from what the SDK's `ResetGraph` and `SpuInit` leave: DPCR at
+  `0x3B333B33` and then channel 4 enabled in it at priority 3 (the `0x3B3B3B33` `dma/dpcr`'s log prints), the SPU's
+  transfer control at 4 and its control at `0xC001`;
+- `cpu/code-in-io`'s code in the RAM goes to two words of the port's own data, by their address in KUSEG: the suite's
+  `0x00040000` is inside this program. A buffer DMA writes is the port's data and not on a test's stack, since a
+  transfer DPCR held back ends after its test returned, and is aligned to a word;
+- `cpu/code-in-io` calls its code at every address once the scratchpad's call raised the exception the console's did.
+  On a machine where it did not, whose program has failed by then, the calls after it are made only where the two
+  words read back as written, and a test whose call is not made prints a failing line: a processor that fetches what
+  an I/O port reads runs it, and nothing says where to;
+- every wait has a limit (`PT_WAIT` looks, or the suite's own count where it has one), so a machine that never answers
+  fails its program's line and does not hang the run;
 - a program prints its name without the empty line the suite's `main` prints before it, which no saved `psx.log`
-  starts with, and returns where the suite's loops forever; a program leaves DPCR as it found it;
+  starts with, and returns where the suite's loops forever. What a log holds that its program does not print is the
+  port's to add: `cpu/cop`'s log has `% ` before each line, the mark of the tool that saved it, which the runner puts
+  before each line of the program's output, and `dma/dpcr`'s ends with an empty line, which the port prints;
+- a program leaves what it changed as it found it: DPCR, DICR and the DMA channels' registers, SR, the exception
+  vector, the word at address 0 (`cpu/cop`'s stores write it), the scratchpad's two words, voice 0's registers, the
+  SPU's control, transfer address and control and its bus timing, root counter 2's mode; the MDEC, which took
+  `cpu/code-in-io`'s two words as a command with no function, is reset. Not put back: the interrupts the word written
+  to I_STAT acknowledged, and the sound RAM's bytes at `0x1000` (1024) and `0x2000` (16);
 - a test the console's log has no line for is not run: `dma/otc-test`'s `testOtcBigTransfer` and
   `testOtcControlBitsAfterTransferWithChopping`, which the suite's `main.cpp` calls and its `psx.log`, saved in the
-  commit that added both (`ff1144c`), names neither as passed nor as failed.
+  commit that added both (`ff1144c`), names neither as passed nor as failed; `spu/memory-transfer`'s
+  `testDMAWriteToRamSyncMode0` and `testDMAReadToRamSyncMode0`, added (`850acdc`) after its log was saved (`0b83b35`).
+
+Two of `spu/memory-transfer`'s lines are a time held to a bound, not a number: `testDMAWriteTiming` and
+`testDMAReadTiming` pass when root counter 2 gives the transfer of 1024 bytes between a tenth and 1.1 times 16 cycles
+a byte, and when the transfer did not end before the first look. The log keeps the verdict and not the count, so the
+port holds a machine to the suite's bound; what the count has of this build is the loop's last turn.
 
 A program whose log is a measurement is not ported this way, since the console itself prints other numbers at its next
 run, and a build by another compiler others again: `timers`, `timer-dump`, `cpu/access-time`, `dma/chopping`,
