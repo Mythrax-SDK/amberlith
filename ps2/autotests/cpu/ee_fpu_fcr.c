@@ -27,10 +27,10 @@ static void PrintResult(float f1) {
     memset(fcrs, 0xCC, sizeof(fcrs));
 
 #define ASM_READ_FCR(R) \
-        "lui $t0, 0\n" \
-        "cfc1 $t0, $" #R "\n" \
+        "lui $8, 0\n" \
+        "cfc1 $8, $" #R "\n" \
         "nop\n" \
-        "sw $t0, 4 * " #R "(%0)\n"
+        "sw $8, 4 * " #R "(%0)\n"
 
     asm volatile (
         ".set noreorder\n"
@@ -69,7 +69,7 @@ static void PrintResult(float f1) {
         ASM_READ_FCR(31)
 
         ".set    reorder\n"
-        : : "r"(fcrs) : "t0", "memory"
+        : : "r"(fcrs) : "$8", "memory"
     );
 
     AtPrintf("%s:\n  ", title);
@@ -103,13 +103,13 @@ static void PrintResult(float f1) {
         ".set    noreorder\n"
         ".set    nomacro\n"
 
-        "or      $v0, $0, %0\n"
-        "ctc1    $v0, $31\n"
+        "or      $2, $0, %0\n"
+        "ctc1    $2, $31\n"
         "nop\n"
 
         ".set    reorder\n"
         ".set    macro\n"
-        : : "r"(v) : "v0"
+        : : "r"(v) : "$2"
     );
 }
 
@@ -119,14 +119,14 @@ static float sqrtneg(void) {
         ".set    noreorder\n"
         ".set    nomacro\n"
 
-        "lui     $v0, 0xBF80\n" // 0xBF800000 = -1
-        "mtc1    $v0, %0\n"
+        "lui     $2, 0xBF80\n" // 0xBF800000 = -1
+        "mtc1    $2, %0\n"
         "nop\n"
         "sqrt.s  %0, %0\n"
 
         ".set    reorder\n"
         ".set    macro\n"
-        : "=f"(res) : : "v0"
+        : "=f"(res) : : "$2"
     );
     return res;
 }
@@ -154,8 +154,8 @@ static float numdivzero(void) {
         ".set    noreorder\n"
         ".set    nomacro\n"
 
-        "lui     $v0, 0x3F80\n" // 0x3F800000 = 1
-        "mtc1    $v0, $f1\n"
+        "lui     $2, 0x3F80\n" // 0x3F800000 = 1
+        "mtc1    $2, $f1\n"
         "mtc1    $0, %0\n"
         "nop\n"
         "div.s   %0, $f1, %0\n"
@@ -173,15 +173,15 @@ static float nanmath(void) {
         ".set    noreorder\n"
         ".set    nomacro\n"
 
-        "lui     $v0, 0x7F80\n" // 0x7F800001 = NAN
-        "ori     $v0, 0x0001\n"
-        "mtc1    $v0, %0\n"
+        "lui     $2, 0x7F80\n" // 0x7F800001 = NAN
+        "ori     $2, 0x0001\n"
+        "mtc1    $2, %0\n"
         "nop\n"
         "add.s   %0, %0, %0\n"
 
         ".set    reorder\n"
         ".set    macro\n"
-        : "=f"(res) : : "v0"
+        : "=f"(res) : : "$2"
     );
     return res;
 }
@@ -192,15 +192,15 @@ static float fltoverflow(void) {
         ".set    noreorder\n"
         ".set    nomacro\n"
 
-        "lui     $v0, 0x7F7F\n" // 0x7F7FFFFF = FLT_MAX
-        "ori     $v0, 0xFFFF\n"
-        "mtc1    $v0, %0\n"
+        "lui     $2, 0x7F7F\n" // 0x7F7FFFFF = FLT_MAX
+        "ori     $2, 0xFFFF\n"
+        "mtc1    $2, %0\n"
         "nop\n"
         "mul.s   %0, %0, %0\n"
 
         ".set    reorder\n"
         ".set    macro\n"
-        : "=f"(res) : : "v0"
+        : "=f"(res) : : "$2"
     );
     return res;
 }
@@ -211,16 +211,16 @@ static float fltunderflow(void) {
         ".set    noreorder\n"
         ".set    nomacro\n"
 
-        "lui     $v0, 0x0080\n" // 0x00800000 = FLT_MIN
-        "mtc1    $v0, $f1\n"
-        "lui     $v0, 0x4040\n" // 0x40400000 = 3
-        "mtc1    $v0, %0\n"
+        "lui     $2, 0x0080\n" // 0x00800000 = FLT_MIN
+        "mtc1    $2, $f1\n"
+        "lui     $2, 0x4040\n" // 0x40400000 = 3
+        "mtc1    $2, %0\n"
         "nop\n"
         "div.s   %0, $f1, %0\n"
 
         ".set    reorder\n"
         ".set    macro\n"
-        : "=f"(res) : : "v0", "$f1"
+        : "=f"(res) : : "$2", "$f1"
     );
     return res;
 }
@@ -231,17 +231,17 @@ static float fltinexact(void) {
         ".set    noreorder\n"
         ".set    nomacro\n"
 
-        "lui     $v0, 0x3F80\n" // 0x3F800000 = 1
-        "mtc1    $v0, $f1\n"
-        "lui     $v0, 0x4040\n" // 0x40400000 = 3
-        "ori     $v0, 0xFFFF\n"
-        "mtc1    $v0, %0\n"
+        "lui     $2, 0x3F80\n" // 0x3F800000 = 1
+        "mtc1    $2, $f1\n"
+        "lui     $2, 0x4040\n" // 0x40400000 = 3
+        "ori     $2, 0xFFFF\n"
+        "mtc1    $2, %0\n"
         "nop\n"
         "div.s   %0, $f1, %0\n"
 
         ".set    reorder\n"
         ".set    macro\n"
-        : "=f"(res) : : "v0", "$f1"
+        : "=f"(res) : : "$2", "$f1"
     );
     return res;
 }

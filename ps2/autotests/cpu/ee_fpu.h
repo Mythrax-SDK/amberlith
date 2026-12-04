@@ -33,12 +33,12 @@ union FloatBits {
 
 // The suite's SET_U32<i>(fd)
 #define SET_U32(fd, i)                                                                             \
-    asm volatile("lui $t6, %1\n"                                                                   \
-                 "ori $t6, $t6, %2\n"                                                              \
-                 "mtc1 $t6, %0\n"                                                                  \
+    asm volatile("lui $14, %1\n"                                                                   \
+                 "ori $14, $14, %2\n"                                                              \
+                 "mtc1 $14, %0\n"                                                                  \
                  : "+f"(fd)                                                                        \
                  : "K"(((i) >> 16) & 0xFFFF), "K"((i) & 0xFFFF)                                    \
-                 : "t6")
+                 : "$14")
 
 // The suite's SET_M, a float's bits read from memory without a cast's aliasing
 #define SET_M(fd, p) memcpy(&(fd), (p), sizeof(float))
@@ -74,15 +74,15 @@ union FloatBits {
 #define SET_ACC_U32(i)                                                                             \
     do {                                                                                           \
         static const float negz_ = -0.0f;                                                          \
-        asm volatile("lui $t6, %0\n"                                                               \
-                     "ori $t6, $t6, %1\n"                                                          \
-                     "mtc1 $t6, $f4\n"                                                             \
+        asm volatile("lui $14, %0\n"                                                               \
+                     "ori $14, $14, %1\n"                                                          \
+                     "mtc1 $14, $f4\n"                                                             \
                      /* This sets ACC to $f4 + -0.  We use negative to avoid changing $f4 = -0 to  \
                         ACC = +0. */                                                               \
                      "adda.s $f4, %2\n"                                                            \
                      :                                                                             \
                      : "K"(((i) >> 16) & 0xFFFF), "K"((i) & 0xFFFF), "f"(negz_)                    \
-                     : "t6", "$f4");                                                               \
+                     : "$14", "$f4");                                                               \
     } while (0)
 
 [[maybe_unused]] static inline void SET_ACC_M(void *p) {
