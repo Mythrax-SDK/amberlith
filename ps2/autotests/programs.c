@@ -38,6 +38,7 @@ AT_CONSOLE(at_cpu_ee_simd_compare, "cpu/ee_simd/compare.expected");
 AT_CONSOLE(at_cpu_ee_simd_logic, "cpu/ee_simd/logic.expected");
 AT_CONSOLE(at_cpu_ee_simd_muldiv, "cpu/ee_simd/muldiv.expected");
 AT_CONSOLE(at_cpu_ee_simd_shuffle, "cpu/ee_simd/shuffle.expected");
+AT_CONSOLE(at_cpu_vu0_macro_integer, "cpu/vu0_macro/integer.expected");
 
 void AtCpuEeAlu(void);
 void AtCpuEeBranch(void);
@@ -60,6 +61,7 @@ void AtCpuEeSimdCompare(void);
 void AtCpuEeSimdLogic(void);
 void AtCpuEeSimdMuldiv(void);
 void AtCpuEeSimdShuffle(void);
+void AtCpuVu0MacroInteger(void);
 
 const AtProgram AT_CPU[] = {
     { "cpu/ee/alu", AtCpuEeAlu, at_cpu_ee_alu, false },
@@ -83,5 +85,6 @@ const AtProgram AT_CPU[] = {
     { "cpu/ee_simd/logic", AtCpuEeSimdLogic, at_cpu_ee_simd_logic, false },
     { "cpu/ee_simd/muldiv", AtCpuEeSimdMuldiv, at_cpu_ee_simd_muldiv, false },
     { "cpu/ee_simd/shuffle", AtCpuEeSimdShuffle, at_cpu_ee_simd_shuffle, false },
+    { "cpu/vu0_macro/integer", AtCpuVu0MacroInteger, at_cpu_vu0_macro_integer, false },
 };
 const size_t AT_CPU_COUNT = sizeof(AT_CPU) / sizeof(AT_CPU[0]);
