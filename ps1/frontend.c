@@ -12,21 +12,29 @@
 
 #include "mode.h"
 #include "platform.h"
+#include "ps1tests/ps1tests.h"
 #include "report.h"
 #include "tests/tests.h"
 
-// The words of the mode file it has none of: a quick run of the libc and clocks families
-static const char PS1_MODE[] = "quick libc clocks";
+// The words of the mode file it has none of: a quick run of the libc and clocks families and of
+// the console's own suite, which the cpu family holds
+static const char PS1_MODE[] = "quick libc clocks cpu";
 
 typedef struct {
     const char *name;
     void (*run)(void);
 } Ps1Step;
 
-// The references of the suites the PS1 runs, the libc and clocks families'
+// The references of the suites the PS1 runs, the libc and clocks families' and ps1-tests'
 static void RunReferenceSteps(void) {
     RunReferenceLibc();
     RunReferenceClocks();
+    RunReferenceAutotests();
+}
+
+// A console's own suite, ps1-tests, its ported programs (docs/Autotests.md, "The port")
+static void RunPs1Tests(void) {
+    PtRun(PT_PROGRAMS, PT_PROGRAM_COUNT);
 }
 
 static const Ps1Step PS1_STEPS[] = {
@@ -34,6 +42,7 @@ static const Ps1Step PS1_STEPS[] = {
     { "reference", RunReferenceSteps },
     { "libc", RunLibc },
     { "clocks", RunClocks },
+    { "ps1tests", RunPs1Tests },
 };
 
 int main(void) {
@@ -49,7 +58,7 @@ int main(void) {
     const RunMode mode = ModeFromText(PS1_MODE);
     char described[REPORT_NOTE_MAX + 1];
     ModeDescribe(described, sizeof(described), &mode,
-                 (uint32_t)(MODE_FAMILY_LIBC | MODE_FAMILY_CLOCKS));
+                 (uint32_t)(MODE_FAMILY_LIBC | MODE_FAMILY_CLOCKS | MODE_FAMILY_CPU));
     ReportNote("%s", described);
     for (size_t i = 0; i < sizeof(PS1_STEPS) / sizeof(PS1_STEPS[0]); ++i) {
         PS1_STEPS[i].run();
