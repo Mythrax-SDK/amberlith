@@ -115,3 +115,49 @@ uint32_t vramGet(int x, int y) {
     }
     return read32(PT_GP0);
 }
+
+// The SPU's control and status (1f801daah, 1f801daeh) and its data transfer control (1f801dach)
+#define SPU_CONTROL 0x1F801DAAu
+#define SPU_TRANSFER_CONTROL 0x1F801DACu
+#define SPU_STATUS 0x1F801DAEu
+
+// SPUSTAT's low six bits are SPUCNT's, after a while
+static void SpuControl(uint16_t control) {
+    write16(SPU_CONTROL, control);
+    for (uint32_t looks = 0u; looks < PT_WAIT && ((read16(SPU_STATUS) ^ control) & 0x3Fu) != 0u; ++looks) {
+    }
+}
+
+void PtSpuInit(void) {
+    SpuControl(0u);
+    write16(SPU_TRANSFER_CONTROL, 0x0004u);
+    write32(PT_DMA_DPCR, read32(PT_DMA_DPCR) | 0x000B0000u);
+    SpuControl(0xC001u);
+}
+
+// Root counter 2 (psx-spx, "Timers"): its count at 1f801120h and its mode at 1f801124h
+#define TIMER2_COUNT 0x1F801120u
+#define TIMER2_MODE 0x1F801124u
+
+uint32_t measure(void (*func)(void)) {
+    PtEnterCriticalSection();
+    // The clock source, the mode's bits 8 and 9: 2 is an eighth of the CPU clock
+    const uint16_t previous = read16(TIMER2_MODE);
+    write16(TIMER2_MODE, 2u << 8);
+
+    // A read of the mode clears its bit 12, the count reached ffffh
+    read16(TIMER2_MODE);
+    write16(TIMER2_COUNT, 0u);
+
+    func();
+
+    uint32_t value = read16(TIMER2_COUNT);
+    if ((read16(TIMER2_MODE) & (1u << 12)) != 0u) {
+        value += 0xFFFFu;
+    }
+
+    write16(TIMER2_MODE, previous);
+    PtExitCriticalSection();
+
+    return value * 8u;
+}

@@ -32,6 +32,10 @@ enum { PT_DMA_MDEC_IN, PT_DMA_MDEC_OUT, PT_DMA_GPU, PT_DMA_CDROM, PT_DMA_SPU, PT
 #define PT_DMA_BLOCK(channel) (0x1F801084u + 0x10u * (uint32_t)(channel))
 #define PT_DMA_CHCR(channel) (0x1F801088u + 0x10u * (uint32_t)(channel))
 #define PT_DMA_DPCR 0x1F8010F0u
+#define PT_DMA_DICR 0x1F8010F4u
+/// What the SDK's ResetGraph writes to DPCR: every channel at priority 3, the GPU's and the
+/// ordering table's enabled
+#define PT_DPCR_RESETGRAPH 0x3B333B33u
 // A channel control's fields, as common/dma.hpp's CHCR names them
 #define PT_CHCR_FROM_RAM (1u << 0)
 #define PT_CHCR_BACKWARD (1u << 1)
@@ -65,3 +69,13 @@ void writeGP0(uint8_t cmd, uint32_t value);
 void writeGP1(uint8_t cmd, uint32_t data);
 void vramPut(int x, int y, uint16_t pixel);
 uint32_t vramGet(int x, int y);
+
+/// The SDK's SpuInit, what of it the ported programs' answers stand on (psx-spx, "SPU Control and
+/// Status Register"): the SPU's control cleared, its transfer control 0004h, channel 4 enabled in
+/// DPCR at priority 3, then the SPU on, unmuted, with the CD's audio (C001h)
+void PtSpuInit(void);
+
+/// The suite's measure (common/measure.hpp, with common/timer.h): how long @p func takes in CPU
+/// cycles, by root counter 2 at an eighth of the CPU clock, in a critical section; the counter's
+/// mode is put back after
+uint32_t measure(void (*func)(void));
