@@ -120,6 +120,10 @@ pass. A console's run of the case gives the reference.
 | DS | `clock_gettime(CLOCK_MONOTONIC)` | | | | devkitARM's newlib answers ENOSYS: unavailable |
 | DS | `time()` | date | 1 | 1 | POSIX, over the ARM7's clock |
 | DS | DISPSTAT's V-Blank flag, the beat | | 33513982 / (6 x 355 x 263), 59.8261 | | GBATEK: 263 lines of 355 dots, a dot 6 cycles |
+| 3DS | `svcGetSystemTick`, first | counter | 268111856 | no reference | the ARM11's clock, which libctru's `CPU_TICKS_PER_MSEC` divides the tick by (`SYSCLOCK_ARM11`, `3ds/os.h`) |
+| 3DS | `osGetTime` | counter | 1000 | 1 | milliseconds since 1900 (`3ds/os.h`) |
+| 3DS | `clock_gettime`, `time()` | | 1000000000; 1 | no reference; 1 | POSIX |
+| 3DS | GSP's VBlank0 event, the beat | | no reference | | counted by `gspSetEventCallback`; no document read here gives the top screen's refresh |
 | PS3 | `mftb`, first | counter | 79800000 | 1 | `sys_time_get_timebase_frequency` on a console, 0x4c1a6c0 (ps3autotests, `tests/lv2/sys_time/sys_time.expected`); the Power ISA's time base, incremented periodically; `sys_time_get_timebase_frequency` reports it |
 | PS3 | `sys_time_get_system_time` | counter | no reference | no reference | no public document read here gives its unit |
 | PS3 | `sys_time_get_current_time` | counter | 1000000000 | no reference | its seconds and nanoseconds (PSL1GHT's `sysGetCurrentTime`) |
