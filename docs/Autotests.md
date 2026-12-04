@@ -8,6 +8,7 @@
 * [Running one](#running-one)
 * [What it writes](#what-it-writes)
 * [The port](#the-port)
+  * [ps1-tests on the PS1](#ps1-tests-on-the-ps1)
 
 ## What the runner does
 
@@ -113,3 +114,39 @@ and only there:
   `ee_cop0/performance.elf` holds them; `div1` and `divu1` with two operands as MMI's opcode with `div`'s and `divu`'s
   funct through `$t8` and `$t9`, as the suite writes its `div`.
 
+
+### ps1-tests on the PS1
+
+[ps1-tests](https://github.com/JaCzekanski/ps1-tests) (MIT, at `f727802`) keeps beside most of its programs a
+`psx.log`, what a console printed for it, and the PS1's build carries the programs whose log a second run would print
+again: `ps1/ps1tests/`, each program a case of the suite `ps1tests`, named as the suite names it (`dma/otc-test`), its
+`printf` caught, and judged exactly against its `psx.log`, which the EXE carries as the suite has it
+(`ps1/ps1tests/expected/`, the suite's notice in `ps1/ps1tests/LICENSE.md`), by the judge the PS2's port has.
+
+| Program | What it asks |
+|---|---|
+| `dma/otc-test` | DMA channel 6: the ordering table it writes, the control bits it ignores and the ones it keeps |
+| `gpu/gp0-e1` | whether GP0(E1h), GPUSTAT and a textured polygon's texture page are one register |
+| `gpu/mask-bit` | the mask bit GP0(E6h) sets on a pixel and holds a pixel by |
+
+Each program is the suite's in this program's C, every test as the suite wrote it and under the suite's name for it,
+which the console's output prints. Where this build differs, and only there:
+
+- the suite's programs are C++ on PSn00bSDK, which is not this program's to carry (MPL-2.0); what they take from it
+  and from the suite's `common/` is written here over the registers as psx-spx maps them (`ps1/ps1tests/hw.c`): the
+  reads and writes, the DMA's control words, the GPU's reset and display, and a primitive's words sent to GP0 once
+  GPUSTAT says the GPU takes a command, as the SDK's `DrawPrim` sends them;
+- no instruction is written in the C: the BIOS's two system calls are functions of `ps1/ps1tests/bios.S`, so a
+  compiler with no inline assembly builds the programs;
+- every wait has a limit (`PT_WAIT` looks), so a machine that never answers fails its program's line and does not hang
+  the run;
+- a program prints its name without the empty line the suite's `main` prints before it, which no saved `psx.log`
+  starts with, and returns where the suite's loops forever; a program leaves DPCR as it found it;
+- a test the console's log has no line for is not run: `dma/otc-test`'s `testOtcBigTransfer` and
+  `testOtcControlBitsAfterTransferWithChopping`, which the suite's `main.cpp` calls and its `psx.log`, saved in the
+  commit that added both (`ff1144c`), names neither as passed nor as failed.
+
+A program whose log is a measurement is not ported this way, since the console itself prints other numbers at its next
+run, and a build by another compiler others again: `timers`, `timer-dump`, `cpu/access-time`, `dma/chopping`,
+`dma/chain-looping`, `gpu/bandwidth`, `gpu/gpustat` and the CD-ROM's. Each needs a judge of its own, holding what its
+log fixes.
