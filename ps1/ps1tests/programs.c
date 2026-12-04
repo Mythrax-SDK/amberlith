@@ -17,13 +17,22 @@
         ".previous\n");                                                                            \
     extern const char symbol[]
 
+PT_CONSOLE(pt_cpu_code_in_io, "cpu/code-in-io.log");
+PT_CONSOLE(pt_cpu_cop, "cpu/cop.log");
+PT_CONSOLE(pt_dma_dpcr, "dma/dpcr.log");
 PT_CONSOLE(pt_dma_otc_test, "dma/otc-test.log");
 PT_CONSOLE(pt_gpu_gp0_e1, "gpu/gp0-e1.log");
 PT_CONSOLE(pt_gpu_mask_bit, "gpu/mask-bit.log");
+PT_CONSOLE(pt_spu_memory_transfer, "spu/memory-transfer.log");
 
 const PtProgram PT_PROGRAMS[] = {
-    { "dma/otc-test", PtDmaOtcTest, pt_dma_otc_test },
-    { "gpu/gp0-e1", PtGpuGp0E1, pt_gpu_gp0_e1 },
-    { "gpu/mask-bit", PtGpuMaskBit, pt_gpu_mask_bit },
+    { "cpu/code-in-io", PtCpuCodeInIo, pt_cpu_code_in_io, nullptr },
+    // Each line of cpu/cop's psx.log starts with "% ", the mark of the tool that saved it
+    { "cpu/cop", PtCpuCop, pt_cpu_cop, "% " },
+    { "dma/dpcr", PtDmaDpcr, pt_dma_dpcr, nullptr },
+    { "dma/otc-test", PtDmaOtcTest, pt_dma_otc_test, nullptr },
+    { "gpu/gp0-e1", PtGpuGp0E1, pt_gpu_gp0_e1, nullptr },
+    { "gpu/mask-bit", PtGpuMaskBit, pt_gpu_mask_bit, nullptr },
+    { "spu/memory-transfer", PtSpuMemoryTransfer, pt_spu_memory_transfer, nullptr },
 };
 const size_t PT_PROGRAM_COUNT = sizeof(PT_PROGRAMS) / sizeof(PT_PROGRAMS[0]);

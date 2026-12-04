@@ -5,12 +5,13 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "autotestsref.h"
 #include "report.h"
 
-// The largest output the console printed for one of the ported programs is 481 bytes
-// (dma/otc-test); the suite's largest, dma/chopping's, is 13889
+// The largest output the console printed for one of the ported programs is 497 bytes
+// (dma/dpcr); the suite's largest, dma/chopping's, is 13889
 #define PT_CAPTURE (16u * 1024u)
 
 static const char *const SUITE = "ps1tests";
@@ -40,7 +41,7 @@ void PtPrintf(const char *format, ...) {
 }
 
 bool PtAssertEquals(const char *function, int line, const char *given_text, const char *expected_text,
-                    uint32_t given, uint32_t expected) {
+                    uint32_t given, uint32_t expected, const char *comment) {
     if (given == expected) {
         if (!g_tests.quiet) {
             PtPrintf("pass - %s\n", function);
@@ -48,8 +49,8 @@ bool PtAssertEquals(const char *function, int line, const char *given_text, cons
         return true;
     }
     ++g_tests.failed;
-    PtPrintf("fail - %s:%d `%s == %s`, given: 0x%lx, expected: 0x%lx \n", function, line, given_text,
-             expected_text, (unsigned long)given, (unsigned long)expected);
+    PtPrintf("fail - %s:%d `%s == %s`, given: 0x%lx, expected: 0x%lx %s\n", function, line, given_text,
+             expected_text, (unsigned long)given, (unsigned long)expected, comment);
     return false;
 }
 
@@ -67,6 +68,30 @@ bool PtMultipleEnd(const char *function) {
     return passed;
 }
 
+// @p mark before each line of the output, as the console's saved output has it
+static void Mark(const char *mark) {
+    const size_t size = strlen(mark);
+    size_t lines = 0u;
+    for (size_t i = 0u; i < g_tests.length; ++i) {
+        lines += i == 0u || g_tests.capture[i - 1u] == '\n' ? 1u : 0u;
+    }
+    size_t to = g_tests.length + lines * size;
+    if (to >= sizeof(g_tests.capture)) {
+        g_tests.overflow = true;
+        return;
+    }
+    const size_t length = to;
+    g_tests.capture[to] = '\0';
+    for (size_t i = g_tests.length; i-- > 0u;) {
+        g_tests.capture[--to] = g_tests.capture[i];
+        if (i == 0u || g_tests.capture[i - 1u] == '\n') {
+            to -= size;
+            memcpy(g_tests.capture + to, mark, size);
+        }
+    }
+    g_tests.length = length;
+}
+
 void PtRun(const PtProgram *programs, size_t count) {
     for (size_t i = 0u; i < count; ++i) {
         const PtProgram *const program = &programs[i];
@@ -79,6 +104,9 @@ void PtRun(const PtProgram *programs, size_t count) {
         g_tests.quiet = false;
         g_tests.failed = 0;
         program->main();
+        if (program->mark != nullptr) {
+            Mark(program->mark);
+        }
         bool same = false;
         if (g_tests.overflow) {
             snprintf(g_tests.detail, sizeof(g_tests.detail),
