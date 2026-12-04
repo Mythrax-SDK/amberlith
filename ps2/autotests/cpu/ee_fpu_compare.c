@@ -44,7 +44,7 @@ static inline void PRINT_FC(bool newline) {
 
 #define TEST_FCMP_FUNC(OP)                                                                         \
     static void test_c_##OP(void) {                                                                \
-        register float fs = 0.0f, ft = 0.0f;                                                       \
+        float fs = 0.0f, ft = 0.0f;                                                                \
                                                                                                    \
         AtPrintf("%s:\n", #OP);                                                                    \
                                                                                                    \
