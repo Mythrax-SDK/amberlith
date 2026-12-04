@@ -30,19 +30,23 @@ static void RunSupportSteps(void) {
     RunSupportSettle();
 }
 
-// The references of the suites the DS runs, the libc family's: the others judge suites it has not,
+// The references of the suites the DS runs, the libc and clocks families': the others judge suites
+// it has not,
 // and their tables alone hold more than its 4 MiB.
 static void RunReferenceSteps(void) {
     RunReferenceLibc();
+    RunReferenceClocks();
 }
 
-// The judge first and always, as on every frontend; then the C library's cases.
+// The judge first and always, as on every frontend; then the C library's cases, then the clocks
+// family over the DS's time sources (platform_nds.c).
 static const RunnerStep STEPS[] = {
     { "selfcheck", RunSelfcheck, 0, false, false },
     { "support", RunSupportSteps, 0, false, false },
     { "reference", RunReferenceSteps, 0, false, false },
     { "libc", RunLibc, MODE_FAMILY_LIBC, false, true },
     { "system", RunSystem, MODE_FAMILY_LIBC, false, true },
+    { "clocks", RunClocks, MODE_FAMILY_CLOCKS, false, true },
 };
 
 static struct {
@@ -58,7 +62,7 @@ static struct {
         .hash = AMBERLITH_HASH,
         .steps = STEPS,
         .step_count = sizeof(STEPS) / sizeof(STEPS[0]),
-        .present = (uint32_t)MODE_FAMILY_LIBC,
+        .present = (uint32_t)(MODE_FAMILY_LIBC | MODE_FAMILY_CLOCKS),
         .asked = 0u,
     },
 };
