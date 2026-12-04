@@ -16,6 +16,15 @@ const ScreenBackend *Ps3Screen(void);
 /// Why the display did not come up, a sentence for the report; "" when it did or was not asked.
 const char *Ps3ScreenWhy(void);
 
+/// Brings the display up as the screens do, if it is not up yet: the RSX then counts its vertical
+/// blanks (gcmGetVBlankCount) for the clocks family. False, with Ps3ScreenWhy, when it does not come
+/// up; it is not asked again in the same launch.
+bool Ps3ScreenUp(void);
+
+/// The refresh of the mode the video output is in, one of PSL1GHT's VIDEO_REFRESH_* bits, asked of
+/// videoGetState; nought when the state cannot be read.
+uint16_t Ps3ScreenRefresh(void);
+
 /// Takes the display down once the last screen is done, the console's own picture back. Safe when
 /// it never came up.
 void Ps3ScreenDown(void);

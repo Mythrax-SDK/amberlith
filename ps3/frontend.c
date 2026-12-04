@@ -31,7 +31,8 @@ static void RunSupportSteps(void) {
     RunSupportSettle();
 }
 
-// The judge first and always, as on every frontend; then the C library's cases.
+// The judge first and always, as on every frontend; then the C library's cases, then the clocks
+// family over the PS3's time sources (platform_ps3.c), which brings the display up for its blanks.
 static const RunnerStep STEPS[] = {
     { "selfcheck", RunSelfcheck, 0, false, false },
     { "support", RunSupportSteps, 0, false, false },
@@ -39,6 +40,7 @@ static const RunnerStep STEPS[] = {
     { "libc", RunLibc, MODE_FAMILY_LIBC, false, true },
     { "system", RunSystem, MODE_FAMILY_LIBC, false, true },
     { "socket", RunSocket, MODE_FAMILY_LIBC, false, true },
+    { "clocks", RunClocks, MODE_FAMILY_CLOCKS, false, true },
 };
 
 /// The title's folder on the internal drive, where its package installs it: the root and, under
@@ -58,7 +60,7 @@ static struct {
         .hash = AMBERLITH_HASH,
         .steps = STEPS,
         .step_count = sizeof(STEPS) / sizeof(STEPS[0]),
-        .present = (uint32_t)MODE_FAMILY_LIBC,
+        .present = (uint32_t)(MODE_FAMILY_LIBC | MODE_FAMILY_CLOCKS),
         .asked = 0u,
     },
 };

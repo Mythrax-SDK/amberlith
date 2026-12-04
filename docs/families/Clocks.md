@@ -120,6 +120,12 @@ pass. A console's run of the case gives the reference.
 | DS | `clock_gettime(CLOCK_MONOTONIC)` | | | | devkitARM's newlib answers ENOSYS: unavailable |
 | DS | `time()` | date | 1 | 1 | POSIX, over the ARM7's clock |
 | DS | DISPSTAT's V-Blank flag, the beat | | 33513982 / (6 x 355 x 263), 59.8261 | | GBATEK: 263 lines of 355 dots, a dot 6 cycles |
+| PS3 | `mftb`, first | counter | 79800000 | 1 | `sys_time_get_timebase_frequency` on a console, 0x4c1a6c0 (ps3autotests, `tests/lv2/sys_time/sys_time.expected`); the Power ISA's time base, incremented periodically; `sys_time_get_timebase_frequency` reports it |
+| PS3 | `sys_time_get_system_time` | counter | no reference | no reference | no public document read here gives its unit |
+| PS3 | `sys_time_get_current_time` | counter | 1000000000 | no reference | its seconds and nanoseconds (PSL1GHT's `sysGetCurrentTime`) |
+| PS3 | `clock_gettime(CLOCK_MONOTONIC)` | counter | 1000000000 | 1000 | `ps3/libc.c`, over `sys_time_get_system_time` taken as microseconds |
+| PS3 | `clock_gettime(CLOCK_REALTIME)`, `time()` | | 1000000000; 1 | no reference; 1 | `ps3/libc.c`, over `sys_time_get_current_time`; POSIX |
+| PS3 | `gcmGetVBlankCount`, the beat | | the video mode's: 60000 / 1001, 50, 60 or 30 | | `videoGetState`'s refresh (`sysutil/video.h`) |
 | PS2 | timer 1 at a 256th of the bus clock, first | counter, kept to 64 bits | 576000 | 1 | ps2sdk's `kBUSCLKBY256`, `Tn_MODE`'s CLKS 2 (`timer.h`) |
 | PS2 | timer 0 at the bus clock | counter, 16 bits | 147456000 | 1 | ps2sdk's `kBUSCLK`, CLKS 0 |
 | PS2 | `GetTimerSystemTime` | counter | 147456000 | no reference | ps2sdk's `ps2_clock` is it over 256 at `kBUSCLKBY256` (`ps2sdkapi.h`) |
@@ -145,6 +151,13 @@ it stands, so they pass either way; their lines show the value.
   blank 19199.8 ticks of `CNTPCT_EL0`, 120 of them in 0.12 s) where a console's display refreshes about 60 times. The
   counters agree within a part in a million, `CNTFRQ_EL0` reports 19200000, `CNTPCT_EL0` and libnx's clocks move by
   their steps, nanosleep ends 13 to 18 us late, and nn::time's user and steady clocks move a second a second.
+- **xspe** (main 8aa7b1d with #35, the PS3's kit, `--no-gpu`; a build whose steps leave the judge out, for time): in
+  its deterministic mode the time base counts 0.551 s while lv2's clocks, the date and the blanks count 2.000, so
+  every case that sets the time base beside another fails, nanosleep ends after about a microsecond of it, and two
+  runs give other values in every line the time base enters: the time base reads the host's clock there. Without the
+  mode: the blanks come 60.000 times a second of lv2's time where the video mode says 59.94, lv2's clocks and the time
+  base differ by 642 parts in a million, and `sys_timer_usleep` of 1 ms ends at once and of 5 and 20 ms early by
+  the time base. `sys_time_get_timebase_frequency` reports 79800000 in both.
 - **melonDS 1.1** (the NDS, no card): every case it can ask passes: the blanks come 59.8261 times a second (+0.1 parts
   in a million), the tick and the timers count their rates within a part, nanosleep ends about 20 us late, `time()`
   moves with the tick. A first run without `tickInit` found calico's tick standing still until the first sleep.

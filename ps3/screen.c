@@ -156,6 +156,15 @@ static bool IsOpen(void) {
     return g_ps3_screen.up;
 }
 
+bool Ps3ScreenUp(void) {
+    return Open();
+}
+
+uint16_t Ps3ScreenRefresh(void) {
+    videoState state = {};
+    return videoGetState(0, 0, &state) == 0 ? state.displayMode.refreshRates : 0u;
+}
+
 static bool FrameBegin(UiFrame *frame) {
     if (!g_ps3_screen.up) {
         return false;
