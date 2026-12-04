@@ -8,6 +8,7 @@
   * [Run it](#run-it)
   * [Its screens](#its-screens)
   * [What it runs](#what-it-runs)
+  * [Its disc](#its-disc)
 * [Where it leaves its report](#where-it-leaves-its-report)
 
 ## The program and its package
@@ -124,6 +125,21 @@ build's time there; they now round with `source/roundref.h` and work out once wh
 and verdict the same bit for bit ([Adding a case](AddingACase.md#the-judge-and-its-reference-check)). A whole run on a
 console (HEN 4.92) takes about 18 minutes, 16 of them the Wimsy references': `the heavy levels' crowd` 358 s, where it
 took 476 s, and `level 2 as asked` 53 s, where it took 88 s.
+
+### Its disc
+
+```sh
+make -f ps3.mk disc        # build-ps3/amberlith.iso, with xorriso
+python3 tools/disc-check.py ps3 build-ps3/amberlith.iso build-ps3/amberlith.self
+```
+
+An ISO 9660 image with a Joliet tree, as a game's disc is, volume `PS3VOLUME`, holding `PS3_GAME/PARAM.SFO`, the
+package's with `CATEGORY` `DG`, a disc game's, its cover `PS3_GAME/ICON0.PNG`, and `PS3_GAME/USRDIR/EBOOT.BIN`, the
+SELF ps3load takes. Its dates are the commit's (`SOURCE_DATE_EPOCH`), so a commit makes the same image again. It has no
+`PS3_DISC.SFB` and nothing of a pressed disc's own: an emulator boots it (`kit build-ps3/amberlith.iso`, which reads a
+disc's `PARAM.SFO` and boots its `EBOOT.BIN`), a console's drive does not. `tools/disc-check.py` reads it back: the
+primary volume descriptor, `PARAM.SFO` as an SFO of category `DG`, and `EBOOT.BIN`, which must be the SELF byte for
+byte. Each release carries it as `amberlith-ps3-<version>.iso` ([Releases](Releases.md)).
 
 ## Where it leaves its report
 

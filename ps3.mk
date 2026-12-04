@@ -50,8 +50,9 @@ LIBS    := -lrsx -lgcm_sys -lio -lsysutil -lnet -lnetctl -lsysmodule -lpthread -
 # lacks
 WRAPS   := -Wl,--wrap=snprintf,--wrap=vsnprintf,--wrap=fprintf,--wrap=vfprintf,--wrap=printf
 
-.PHONY: all clean
+.PHONY: all clean disc
 all: $(BUILD)/amberlith.self $(BUILD)/amberlith.pkg
+disc: $(BUILD)/amberlith.iso
 
 # The fractal's and the fluid demo's references round a multiply and the add after it apart, as
 # their programs do; gcc in its GNU mode would fuse the two across statements into the PPU's fmadd,
@@ -95,6 +96,26 @@ $(BUILD)/amberlith.pkg: $(BUILD)/eboot.elf $(BUILD)/pkg/PARAM.SFO ps3/ICON0.PNG
 	cp ps3/ICON0.PNG $(BUILD)/pkg/ICON0.PNG
 	$(BIN)/make_self_npdrm $< $(BUILD)/pkg/USRDIR/EBOOT.BIN $(CONTENT_ID)
 	$(BIN)/pkg --contentid $(CONTENT_ID) $(BUILD)/pkg/ $@
+
+# The program on a disc (docs/PS3.md, "Its disc"): an ISO 9660 image with a Joliet tree, as a game's disc is, its
+# volume PS3VOLUME, holding PS3_GAME/PARAM.SFO, a disc game's (CATEGORY DG, the package's otherwise), its cover and
+# PS3_GAME/USRDIR/EBOOT.BIN, the SELF ps3load takes. xorriso writes it, its dates the commit's, so a commit makes
+# the same image again
+XORRISO   ?= xorriso
+DISC_DATE := $(strip $(shell git log -1 --format=%ct 2>/dev/null || echo 0))
+$(BUILD)/disc/PS3_GAME/PARAM.SFO: ps3/sfo.xml ps3.mk
+	@mkdir -p $(dir $@)
+	sed 's/^\([[:space:]]*\)HG$$/\1DG/' $< > $(BUILD)/sfo-disc.xml
+	grep -q '^[[:space:]]*DG$$' $(BUILD)/sfo-disc.xml || \
+		{ echo "ps3.mk: ps3/sfo.xml has no CATEGORY HG to make DG" >&2; exit 1; }
+	$(BIN)/sfo --title "$(APP_TITLE)" --appid "$(TITLE_ID)" -f $(BUILD)/sfo-disc.xml $@
+
+$(BUILD)/amberlith.iso: $(BUILD)/amberlith.self $(BUILD)/disc/PS3_GAME/PARAM.SFO ps3/ICON0.PNG
+	@mkdir -p $(BUILD)/disc/PS3_GAME/USRDIR
+	cp ps3/ICON0.PNG $(BUILD)/disc/PS3_GAME/ICON0.PNG
+	cp $(BUILD)/amberlith.self $(BUILD)/disc/PS3_GAME/USRDIR/EBOOT.BIN
+	find $(BUILD)/disc -exec touch -d @$(DISC_DATE) {} +
+	SOURCE_DATE_EPOCH=$(DISC_DATE) $(XORRISO) -as mkisofs -quiet -iso-level 1 -J -V PS3VOLUME -o $@ $(BUILD)/disc
 
 clean:
 	rm -rf $(BUILD)

@@ -15,15 +15,20 @@ the run whose files publish takes (kind, run, sha, short, tag, stem), when there
 - a push to main that built becomes the prerelease nightly-<date>-<commit>, never the latest, only the newest N
   nightlies staying; the prerelease "nightly" takes its files and notes, its tag moved to that commit.
 A pull request's run is not published: its files are the run's artifacts, which build.yml links from the pull request.
-Nothing is built: the NRO, the APK, the VPK, the 3DSX, the NDS, the GBA ROM, the PS3's SELF and package, the PS2's
-ELF, the PS1's EXE and the two ExeFS folders are the run's artifacts amberlith-<stem>.nro, amberlith-<stem>.apk, amberlith-<stem>.vpk,
-amberlith-<stem>.3dsx, amberlith-<stem>.nds, amberlith-<stem>.gba, amberlith-<stem>.self, amberlith-<stem>.pkg,
-amberlith-ps2-<stem>.elf, amberlith-ps1-<stem>.exe, amberlith-ounce-<stem>.zip (the probe as a Switch 2 program) and amberlith-mod-<stem>.zip (the probe as a mod of a game), <stem> the commit's VERSION and
+Nothing is built: the NRO, the APK, the VPK, the 3DSX, the NDS, the GBA ROM, the PS3's SELF, package and disc image,
+the PS2's ELF and disc image, the PS1's EXE and disc and the two ExeFS folders are the run's artifacts
+amberlith-<stem>.nro, amberlith-<stem>.apk, amberlith-<stem>.vpk, amberlith-<stem>.3dsx, amberlith-<stem>.nds,
+amberlith-<stem>.gba, amberlith-<stem>.self, amberlith-<stem>.pkg, amberlith-ps3-<stem>.iso, amberlith-ps2-<stem>.elf,
+amberlith-ps2-<stem>.iso, amberlith-ps1-<stem>.exe, amberlith-ps1-disc-<stem>.zip (its CUE and BIN),
+amberlith-ounce-<stem>.zip (the probe as a Switch 2 program) and amberlith-mod-<stem>.zip (the probe as a mod of a
+game), <stem> the commit's VERSION and
 its first 7 digits (0.18.0-0123abc), which the workflow downloads into DIR between the two. A nightly holds them under those names, a version's release as amberlith-0.18.0.nro
 and so on, each with its .sha256 beside it, which sha256sum -c reads. A zip holds its ExeFS folder, exefs/, with
 exactly the files that program's loader reads, the VPK the Vita's program and its param.sfo; the 3DSX starts with its
 header, the NDS's and the GBA ROM's headers name Amberlith, the PS3's SELF and package start with theirs, the PS2's
-ELF with an ELF's and the PS1's EXE with "PS-X EXE".
+ELF with an ELF's and the PS1's EXE with "PS-X EXE"; each disc image of 2048-byte sectors has "CD001" in sector 16,
+and the PS1's disc zip holds exactly amberlith.cue, naming amberlith.bin, and amberlith.bin, starting with a
+sector's sync pattern.
 
 Discord: a version's release gets a message on DISCORD_WEBHOOK_RELEASES's channel, the NRO linked with its size, and
 the changes since the version before; without the webhook nothing is posted, and the run says so. gh reads and writes
@@ -79,6 +84,10 @@ GBA_TITLE_AT = 0xA0
 PKG = b"\x7fPKG"
 ELF = b"\x7fELF"
 PSX_EXE = b"PS-X EXE"
+# A disc image of 2048-byte sectors: its primary volume descriptor's identifier, in sector 16 after its type byte
+ISO, ISO_AT = b"CD001", 16 * 2048 + 1
+# The PS1's disc: the CUE naming its BIN, and the BIN's first sector's sync pattern
+CUE, SYNC = b'FILE "amberlith.bin" BINARY', b"\x00" + b"\xff" * 10 + b"\x00"
 # A run's files in the order a release lists them: the kind (notes.KINDS), what an error and a Discord message call it,
 # its magic and where, and for a zip every file its ExeFS folder holds with that file's magic
 FILES = (
@@ -90,8 +99,11 @@ FILES = (
     ("gba", "GBA ROM", "GBA", GBA_TITLE, GBA_TITLE_AT, None),
     ("self", "PS3 SELF", "PS3", SELF, 0, None),
     ("pkg", "PS3 package", "PS3 PKG", PKG, 0, None),
+    ("ps3iso", "PS3 disc image", "PS3 disc", ISO, ISO_AT, None),
     ("ps2", "PS2 ELF", "PS2", ELF, 0, None),
+    ("ps2iso", "PS2 disc image", "PS2 disc", ISO, ISO_AT, None),
     ("ps1", "PS1 EXE", "PS1", PSX_EXE, 0, None),
+    ("ps1disc", "PS1 disc", "PS1 disc", ZIP, 0, {"amberlith.cue": CUE, "amberlith.bin": SYNC}),
     ("ounce", "Switch 2 program", "Switch 2", ZIP, 0, {"exefs/main": NSO, "exefs/main.npdm": NPDM}),
     ("mod", "mod of a game", "Mod", ZIP, 0, {"exefs/subsdk9": NSO, "exefs/main.npdm": NPDM}),
 )

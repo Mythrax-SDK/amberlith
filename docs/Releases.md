@@ -14,12 +14,16 @@ nightly's carry the commit after it, `amberlith-0.18.0-0123abc.nro`. Only the CI
 | `amberlith-0.18.0.gba` | the probe on a GBA, from a flash cartridge, and in mGBA, which logs its report ([On the GBA](GBA.md)) |
 | `amberlith-0.18.0.self` | the probe on a PS3 with custom firmware, sent with ps3load, and in a PS3 emulator such as xspe ([On the PS3](PS3.md)) |
 | `amberlith-0.18.0.pkg` | the same program as a package, which installs it on the PS3's home menu as `AMBR00001` ([On the PS3](PS3.md)) |
+| `amberlith-ps3-0.18.0.iso` | the SELF on a disc image, `PS3_GAME/USRDIR/EBOOT.BIN` beside a disc game's `PARAM.SFO`, which a PS3 emulator such as xspe boots ([Its disc](PS3.md#its-disc)) |
 | `amberlith-ps2-0.18.0.elf` | the probe on a PS2 from a launcher such as uLaunchELF, and in a PS2 emulator such as xspe, which prints its report ([On the PS2](PS2.md)) |
+| `amberlith-ps2-0.18.0.iso` | the ELF on a disc image whose `SYSTEM.CNF` boots it, which a PS2 emulator such as xspe boots ([Its disc](PS2.md#its-disc)) |
 | `amberlith-ps1-0.18.0.exe` | the probe on a PS1 sent through a serial cable or from a disc, and in a PS1 emulator such as xspe, which prints its report ([On the PS1](PS1.md)) |
+| `amberlith-ps1-disc-0.18.0.zip` | the EXE on a disc, `amberlith.cue` and the `amberlith.bin` it names, whose `SYSTEM.CNF` boots it in a PS1 emulator such as xspe ([Its disc](PS1.md#its-disc)) |
 | `amberlith-ounce-0.18.0.zip` | the probe as a Switch 2 program, which ScarletNX runs ([Ounce](Ounce.md)) |
 | `amberlith-mod-0.18.0.zip` | the probe as a mod of a game, the nvn suite on the game's own driver ([Mod](Mod.md)) |
 
-Each zip holds an ExeFS folder, `exefs/` and its files, which goes whole where its program is read from.
+The Switch 2 program's and the mod's zips each hold an ExeFS folder, `exefs/` and its files, which goes whole where
+its program is read from; the PS1's disc zip holds its CUE and its BIN, which go together, the CUE naming the BIN.
 
 | What | Where |
 |---|---|
@@ -40,7 +44,8 @@ sha256sum -c amberlith-*.nro.sha256
 `nightly`'s files are replaced one after the other, so a check that fails while a nightly lands passes when they are
 fetched again; a dated nightly and a version never change. A pull request's builds are its Build run's artifacts,
 named as a nightly's, `amberlith-<version>-<commit>.nro`, `.apk`, `.vpk`, `.3dsx`, `.nds`, `.gba`, `.self`, `.pkg`,
-`amberlith-ps2-<version>-<commit>.elf`, `amberlith-ps1-<version>-<commit>.exe`,
+`amberlith-ps3-<version>-<commit>.iso`, `amberlith-ps2-<version>-<commit>.elf` and `.iso`,
+`amberlith-ps1-<version>-<commit>.exe`, `amberlith-ps1-disc-<version>-<commit>.zip`,
 `amberlith-ounce-<version>-<commit>.zip` and
 `amberlith-mod-<version>-<commit>.zip`, linked from a comment on the pull request (a fork's on the run's page).
 
@@ -58,10 +63,14 @@ named as a nightly's, `amberlith-<version>-<commit>.nro`, `.apk`, `.vpk`, `.3dsx
   link held to leave the heap and the stack 16 KiB each, its program checked to name the same commit, and uploaded the
   same way ([On the GBA](GBA.md)); the PS3's SELF and package with ps3dev's release of 2026-11-16, held to its hash,
   the program checked to name the same commit, the SELF and the package each by its magic, and each uploaded the same
-  way ([On the PS3](PS3.md)); the PS2's ELF with ps2dev's release v2.0.0, held to its hash, checked to be a MIPS ELF
-  that names the same commit, and uploaded the same way ([On the PS2](PS2.md)); the PS1's EXE with the toolchain
+  way, then its disc image with the runner's xorriso, read back by `tools/disc-check.py` ([On the PS3](PS3.md)); the
+  PS2's ELF with ps2dev's release v2.0.0, held to its hash, checked to be a MIPS ELF that names the same commit, and
+  uploaded the same way, then its disc image the same way ([On the PS2](PS2.md)); the PS1's EXE with the toolchain
   `tools/ps1-toolchain.sh` builds, kept between runs while the script stays the same, checked to name the same commit
-  and to be the very file PSn00bSDK's `elf2x` makes of the ELF, and uploaded the same way ([On the PS1](PS1.md));
+  and to be the very file PSn00bSDK's `elf2x` makes of the ELF, and uploaded the same way, then its disc with the
+  mkpsxiso `tools/mkpsxiso.sh` builds, kept the same way, read back by `tools/disc-check.py` and zipped
+  ([On the PS1](PS1.md)); each disc image is the program's, the file its boot names checked to be the program byte
+  for byte;
   then `make -f host.mk host-run`. Each
   artifact is named after `VERSION` and the commit, and a `VERSION` that is no version stops the build. A tag must be
   `v` and `VERSION`, or the build stops. A newer push to a pull request cancels its older build.
@@ -72,7 +81,9 @@ named as a nightly's, `amberlith-<version>-<commit>.nro`, `.apk`, `.vpk`, `.3dsx
   `exefs/subsdk9`, and `exefs/main.npdm`), each starting as an NSO or an NPDM does, and the VPK to hold its
   `eboot.bin`, a SELF, and `sce_sys/param.sfo`, an SFO, the 3DSX to start with a 3DSX header, the NDS's and the
   GBA ROM's headers to name Amberlith, the PS3's SELF and package to start with a SELF's and a PKG's, the PS2's ELF
-  with an ELF's and the PS1's EXE with `PS-X EXE`. Each release lists the changes since the one before.
+  with an ELF's and the PS1's EXE with `PS-X EXE`, each disc image of 2048-byte sectors to have `CD001` in sector 16,
+  and the PS1's disc zip to hold exactly `amberlith.cue`, naming `amberlith.bin`, and `amberlith.bin`, which starts
+  with a sector's sync pattern. Each release lists the changes since the one before.
 - A version's release also gets a message on Discord, on the channel of the secret `DISCORD_WEBHOOK_RELEASES`;
   without it, nothing is posted there and the run says so.
 

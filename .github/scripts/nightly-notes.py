@@ -15,9 +15,10 @@ import re
 import subprocess
 
 SERVER = "https://github.com"
-# What a release holds, in this order: the NRO, the APK, the VPK, the 3DSX, the NDS, the GBA ROM, the PS3's SELF and
-# package, the PS2's ELF, the PS1's EXE and two ExeFS folders zipped, each with its checksum beside it
-# in the form sha256sum -c reads; each kind's name before the version, its ending after it
+# What a release holds, in this order: the NRO, the APK, the VPK, the 3DSX, the NDS, the GBA ROM, the PS3's SELF,
+# package and disc image, the PS2's ELF and disc image, the PS1's EXE and disc (its CUE and BIN zipped) and two
+# ExeFS folders zipped, each with its checksum beside it in the form sha256sum -c reads; each kind's name before the
+# version, its ending after it
 KINDS = {
     "nro": ("amberlith", ".nro"),
     "apk": ("amberlith", ".apk"),
@@ -27,8 +28,11 @@ KINDS = {
     "gba": ("amberlith", ".gba"),
     "self": ("amberlith", ".self"),
     "pkg": ("amberlith", ".pkg"),
+    "ps3iso": ("amberlith-ps3", ".iso"),
     "ps2": ("amberlith-ps2", ".elf"),
+    "ps2iso": ("amberlith-ps2", ".iso"),
     "ps1": ("amberlith-ps1", ".exe"),
+    "ps1disc": ("amberlith-ps1-disc", ".zip"),
     "ounce": ("amberlith-ounce", ".zip"),
     "mod": ("amberlith-mod", ".zip"),
 }
@@ -43,8 +47,11 @@ RUNS = {
     "gba": "runs on a GBA from a flash cartridge, and in mGBA, which logs its report",
     "self": "runs on a PS3 with custom firmware, sent with ps3load, and in a PS3 emulator such as xspe",
     "pkg": "installs Amberlith as AMBR00001 on a PS3 with custom firmware, and in a PS3 emulator that installs packages",
+    "ps3iso": "the SELF on a disc image, PS3_GAME/USRDIR/EBOOT.BIN, which a PS3 emulator such as xspe boots",
     "ps2": "runs on a PS2 from a launcher such as uLaunchELF, and in a PS2 emulator such as xspe, which prints its report",
+    "ps2iso": "the ELF on a disc image whose SYSTEM.CNF boots it, which a PS2 emulator such as xspe boots",
     "ps1": "runs on a PS1 sent through a serial cable or from a disc, and in a PS1 emulator such as xspe, which prints its report",
+    "ps1disc": "holds the EXE on a disc, a CUE and its BIN, whose SYSTEM.CNF boots it in a PS1 emulator such as xspe",
     "ounce": "holds an ExeFS folder, the probe as a Switch 2 program, which ScarletNX runs",
     "mod": (
         "holds an ExeFS folder, the probe as a mod of a game, in the game's mods folder on a console with Atmosphere, "
@@ -247,6 +254,14 @@ def source(tree, built):
                 "sources, and links newlib (BSD and similar licences) and libgcc (GPL, with its runtime exception)."
             ]
             if "ps1" in kinds
+            else []
+        ),
+        *(
+            [
+                "- The disc images were written by xorriso (GPL-3.0), the PS2's and the PS3's, and mkpsxiso "
+                "(GPL-2.0), the PS1's, which tools/mkpsxiso.sh builds from its source; neither is on a disc."
+            ]
+            if kinds.keys() & {"ps3iso", "ps2iso", "ps1disc"}
             else []
         ),
         *(

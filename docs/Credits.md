@@ -23,6 +23,10 @@
   2026-11-16 (https://github.com/ps3dev/ps3dev) holds them. PSL1GHT under the MIT licence, in its `LICENSE`
   (copyright 2011 PSL1GHT Development Team); ps3toolchain's scripts under BSD-2-Clause; GCC, binutils and newlib
   under their own.
+- **mkpsxiso**, https://github.com/Lameguy64/mkpsxiso, and **xorriso**, https://www.gnu.org/software/xorriso/: the
+  tools the PS1's disc and the PS2's and PS3's disc images are written with (`ps1.mk`, `ps2.mk`, `ps3.mk`), mkpsxiso at
+  its release v2.30 as `tools/mkpsxiso.sh` builds it, xorriso as the CI's runner carries it. mkpsxiso under GPL-2.0,
+  in its `LICENSE.md`; xorriso under GPL-3.0-or-later. They run where the discs are made; nothing of them is on a disc.
 - **libnx**, https://github.com/switchbrew/libnx: the library every call to the console's services
   goes through. ISC licence, in its `LICENSE.md` (copyright 2017-2018 libnx Authors).
 - **deko3d**, https://github.com/devkitPro/deko3d: the graphics library the drawing suites use, which
