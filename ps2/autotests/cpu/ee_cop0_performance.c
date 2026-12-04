@@ -32,41 +32,35 @@ enum RegPCCR : u32 {
     PCCR_CTE = 1u << 31
 };
 
-// The suite's getEventSpecifier<index>()
-#define getEventSpecifier(index)                                                                   \
+// The suite's getEventSpecifier<index>(), setEventSpecifier<index>(value), getCounter<index>() and
+// setCounter<index>(value). GAS 2.4x takes no counter above 1 and no specifier above 0 in mfpc,
+// mtpc, mfps and mtps, which the suite's build took, so each is the word that build made of it,
+// read out of its performance.elf: COP0, MF0 (into $2) or MT0 (from $4), 11001, the index, and 1
+// for a counter; the value goes through $2 or $4 as it went there.
+#define AT_MFP(word, index)                                                                        \
     ({                                                                                             \
         u32 value_ = 0;                                                                            \
-        asm volatile("mfps    %0, %1\n" : "+r"(value_) : "i"(index));                              \
+        asm volatile(".word %1\n"                                                                  \
+                     "move %0, $2\n"                                                               \
+                     : "=r"(value_)                                                                \
+                     : "i"((word) | ((index) << 1))                                                \
+                     : "$2");                                                                      \
         value_;                                                                                    \
     })
-
-// The suite's setEventSpecifier<index>(value)
-#define setEventSpecifier(index, value)                                                            \
+#define AT_MTP(word, index, value)                                                                 \
     do {                                                                                           \
         u32 value_ = (value);                                                                      \
-        asm volatile("mtps    %0, %1\n"                                                            \
+        asm volatile("move $4, %0\n"                                                               \
+                     ".word %1\n"                                                                  \
                      "sync.p\n"                                                                    \
-                     : "+r"(value_)                                                                \
-                     : "i"(index));                                                                \
+                     :                                                                             \
+                     : "r"(value_), "i"((word) | ((index) << 1))                                   \
+                     : "$4");                                                                      \
     } while (0)
-
-// The suite's getCounter<index>()
-#define getCounter(index)                                                                          \
-    ({                                                                                             \
-        u32 value_ = 0;                                                                            \
-        asm volatile("mfpc    %0, %1\n" : "+r"(value_) : "i"(index));                              \
-        value_;                                                                                    \
-    })
-
-// The suite's setCounter<index>(value)
-#define setCounter(index, value)                                                                   \
-    do {                                                                                           \
-        u32 value_ = (value);                                                                      \
-        asm volatile("mtpc    %0, %1\n"                                                            \
-                     "sync.p\n"                                                                    \
-                     : "+r"(value_)                                                                \
-                     : "i"(index));                                                                \
-    } while (0)
+#define getEventSpecifier(index) AT_MFP(0x4002C800u, index)
+#define setEventSpecifier(index, value) AT_MTP(0x4084C800u, index, value)
+#define getCounter(index) AT_MFP(0x4002C801u, index)
+#define setCounter(index, value) AT_MTP(0x4084C801u, index, value)
 
 typedef u32 (*getCounterFunction)(void);
 
