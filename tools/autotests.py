@@ -7,13 +7,16 @@ is copied into Amberlith: the suite is cloned at its pin (or read from --suite-d
 results are written.
 
     tools/autotests.py SUITE --emulator TEMPLATE [--suite-dir DIR] [--programs DIR] [--only PREFIX ...]
-                       [--timeout SECONDS] [--work DIR] [--report FILE] [--recomp FILE --build-commit SHA ...]
+                       [--output-prefix TEXT] [--timeout SECONDS] [--work DIR] [--report FILE]
+                       [--recomp FILE --build-commit SHA ...]
 
 SUITE is ps2autotests, ps3autotests or pspautotests. TEMPLATE is the emulator's command line, run with no shell, its
 words formatted with {program} (the program's absolute path), {tty} (a file the emulator writes the guest's console
 output to), {root} (an empty folder for the guest's files) and {work} (the program's own folder under --work). Each
 program's output is taken where its suite's own runner takes it: the emulator's standard output, the {tty} file, or
-the file the program writes (ps3autotests' output.txt, found under {root} or beside the program). It is compared with
+the file the program writes (ps3autotests' output.txt, found under {root} or beside the program); with
+--output-prefix, an emulator that prints the guest's console among its own lines (xspe's "tty: ") gives the lines
+that start with it, without it. It is compared with
 the program's .expected as that runner does: text, with CRLF read as LF; ps2autotests' output ends at its
 "-- TEST END" line. A program's line is a pass when the two are the same, a fail with the first line that differs
 when they are not, and a crash with the reason when the emulator did not start, ended with an error or a signal
@@ -25,10 +28,9 @@ summary. --recomp writes the run as recomp-run/1 for RecompReady, with --project
 (main, pr, nightly or release; default main), --build-commit, --pr, --tag, --machine-key, --machine-kind (default pc)
 and --machine-cpu describing the emulator's build and the machine.
 
-ps2autotests' programs are built from its sources with ps2dev (its Makefiles); --programs is the folder they were
-built in, laid out as the suite's tests/ (cpu/ee/alu.elf beside cpu/ee/alu.expected's path). The other two suites
-hold their programs. Exits 0 when every program passed, 1 when any did not, 2 when the suite or an option is
-refused."""
+Each suite holds its programs beside their .expected (ps2autotests' an .elf for the EE or an .irx for the IOP);
+--programs takes them from another folder laid out as the suite's tests/, as one built from its sources would be.
+Exits 0 when every program passed, 1 when any did not, 2 when the suite or an option is refused."""
 
 import argparse
 import datetime
@@ -127,17 +129,14 @@ def programs(name, root, built):
                     rel = os.path.relpath(stem, tests)
                     out.append((rel, stem + ".prx", stem + ".expected", "stdout"))
     else:
-        if not built:
-            raise Refused("ps2autotests holds no programs: --programs names the folder its tests were built in")
         tests = os.path.join(root, "tests")
         for dirpath, _, files in sorted(os.walk(tests)):
             for f in sorted(files):
                 if f.endswith(".expected"):
                     stem = os.path.join(dirpath, f[: -len(".expected")])
                     rel = os.path.relpath(stem, tests)
-                    exe = os.path.join(built, rel + ".elf")
-                    if not os.path.isfile(exe) and os.path.isfile(os.path.join(built, rel + ".irx")):
-                        exe = os.path.join(built, rel + ".irx")
+                    base = os.path.join(built, rel) if built else stem
+                    exe = base + ".irx" if os.path.isfile(base + ".irx") else base + ".elf"
                     out.append((rel, exe, stem + ".expected", "stdout"))
     return out
 
@@ -162,7 +161,13 @@ def first_difference(got, want):
     return "the outputs are the same"
 
 
-def run_one(name, program, expected, where, template, work, seconds):
+def guest_lines(data, prefix):
+    """the lines of DATA that start with PREFIX, without it: the guest's console among an emulator's own lines"""
+    keep = [line[len(prefix) :] for line in text(data).split("\n") if line.startswith(prefix)]
+    return ("\n".join(keep) + "\n").encode() if keep else b""
+
+
+def run_one(name, program, expected, where, template, work, seconds, prefix=None):
     """-> (result, detail) for one program"""
     if not os.path.isfile(program):
         return "crash", f"no program at {program}"
@@ -201,6 +206,8 @@ def run_one(name, program, expected, where, template, work, seconds):
             os.remove(beside)
     else:
         got = stdout
+    if prefix:
+        got = guest_lines(got, prefix)
     with open(expected, "rb") as f:
         want = text(f.read())
     got_text = text(got)
@@ -261,8 +268,9 @@ def main(argv=None):
     parser.add_argument("suite", choices=sorted(SUITES))
     parser.add_argument("--emulator", required=True, help="the emulator's command line, one string, split on spaces")
     parser.add_argument("--suite-dir", help="the suite's checkout, at its pin (default: a clone under --work)")
-    parser.add_argument("--programs", help="ps2autotests: the folder its programs were built in")
+    parser.add_argument("--programs", help="the programs from this folder, laid out as the suite's tests/")
     parser.add_argument("--only", nargs="*", default=[], help="only the programs whose name starts so")
+    parser.add_argument("--output-prefix", help="the guest's lines are the emulator's that start with this")
     parser.add_argument("--timeout", type=float, default=60.0)
     parser.add_argument("--work", default="autotests-work", help="each program's folder, and the clones")
     parser.add_argument("--report", help="where the report lines go (standard output without it)")
@@ -301,7 +309,8 @@ def main(argv=None):
         work = os.path.join(args.work, "runs", args.suite, rel)
         if os.path.isdir(work):
             shutil.rmtree(work)
-        result, detail = run_one(args.suite, exe, expected, where, template, work, args.timeout)
+        result, detail = run_one(args.suite, exe, expected, where, template, work, args.timeout,
+                                 args.output_prefix)
         results.append((rel, result, detail))
         print(f"autotests: {rel}: {result}{': ' + detail if detail else ''}", file=sys.stderr)
     lines = report_lines(args.suite, results)
