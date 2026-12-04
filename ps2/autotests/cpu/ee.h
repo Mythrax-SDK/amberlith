@@ -25,20 +25,20 @@ typedef struct {
     alignas(16) u32 w[4];
 } AtReg;
 
-alignas(16) [[maybe_unused]] static u32 C_ZERO[4] = { 0, 0, 0, 0 };
-alignas(16) [[maybe_unused]] static u32 C_S16_MAX[4] = { 0x7FFF, 0, 0, 0 };
-alignas(16) [[maybe_unused]] static u32 C_S16_MIN[4] = { 0xFFFF8000, 0xFFFFFFFF, 0xFFFFFFFF,
+[[maybe_unused]] static alignas(16) u32 C_ZERO[4] = { 0, 0, 0, 0 };
+[[maybe_unused]] static alignas(16) u32 C_S16_MAX[4] = { 0x7FFF, 0, 0, 0 };
+[[maybe_unused]] static alignas(16) u32 C_S16_MIN[4] = { 0xFFFF8000, 0xFFFFFFFF, 0xFFFFFFFF,
                                                          0xFFFFFFFF };
-alignas(16) [[maybe_unused]] static u32 C_S32_MAX[4] = { 0x7FFFFFFF, 0, 0, 0 };
-alignas(16) [[maybe_unused]] static u32 C_S32_MIN[4] = { 0x80000000, 0xFFFFFFFF, 0xFFFFFFFF,
+[[maybe_unused]] static alignas(16) u32 C_S32_MAX[4] = { 0x7FFFFFFF, 0, 0, 0 };
+[[maybe_unused]] static alignas(16) u32 C_S32_MIN[4] = { 0x80000000, 0xFFFFFFFF, 0xFFFFFFFF,
                                                          0xFFFFFFFF };
-alignas(16) [[maybe_unused]] static u32 C_S64_MAX[4] = { 0xFFFFFFFF, 0x7FFFFFFF, 0, 0 };
-alignas(16) [[maybe_unused]] static u32 C_S64_MIN[4] = { 0, 0x80000000, 0xFFFFFFFF, 0xFFFFFFFF };
-alignas(16) [[maybe_unused]] static u32 C_NEGONE[4] = { 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+[[maybe_unused]] static alignas(16) u32 C_S64_MAX[4] = { 0xFFFFFFFF, 0x7FFFFFFF, 0, 0 };
+[[maybe_unused]] static alignas(16) u32 C_S64_MIN[4] = { 0, 0x80000000, 0xFFFFFFFF, 0xFFFFFFFF };
+[[maybe_unused]] static alignas(16) u32 C_NEGONE[4] = { 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
                                                         0xFFFFFFFF };
-alignas(16) [[maybe_unused]] static u32 C_ONE[4] = { 1, 0, 0, 0 };
-alignas(16) [[maybe_unused]] static u32 C_GARBAGE1[4] = { 0x1337, 0x1338, 0x1339, 0x133A };
-alignas(16) [[maybe_unused]] static u32 C_GARBAGE2[4] = { 0xDEADBEEF, 0xDEADBEEE, 0xDEADBEED,
+[[maybe_unused]] static alignas(16) u32 C_ONE[4] = { 1, 0, 0, 0 };
+[[maybe_unused]] static alignas(16) u32 C_GARBAGE1[4] = { 0x1337, 0x1338, 0x1339, 0x133A };
+[[maybe_unused]] static alignas(16) u32 C_GARBAGE2[4] = { 0xDEADBEEF, 0xDEADBEEE, 0xDEADBEED,
                                                           0xDEADBEEC };
 
 // The suite's SET_U32<i>(rd): lui and ori on the register, its upper 64 bits kept
