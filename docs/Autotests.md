@@ -97,5 +97,9 @@ and only there:
 - a `u128`, which GCC 3.2 kept in one 128-bit register and GCC 15 does not, is a 16-byte slot, loaded with `lq` before
   the suite's instruction and stored back with `sq` after it (`ps2/autotests/cpu/ee.h`); a slot keeps its upper 64
   bits from one case to the next, as the console's output shows its registers kept them;
-- the console's C library wrote `NaN` for any value whose exponent is all ones (`fcr.c`'s results).
+- the console's C library wrote `NaN` for any value whose exponent is all ones (`fcr.c`'s results);
+- a value that is where the suite's build laid its code out is derived in this build from the architecture's rule, and
+  the judge holds its line to that instead of the console's (`AtDerive`): `cpu/ee/branchdelay`'s `jalr: non-ra`,
+  the jalr's return address, is the jalr's own address plus 8 (the console printed `001003f8`). A failing case's
+  detail names the derived line.
 
