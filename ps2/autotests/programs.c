@@ -35,6 +35,7 @@ AT_CONSOLE(at_cpu_ee_fpu_sqrt, "cpu/ee_fpu/sqrt.expected");
 AT_CONSOLE(at_cpu_ee_fpu_transfer, "cpu/ee_fpu/transfer.expected");
 AT_CONSOLE(at_cpu_ee_simd_arithmetic, "cpu/ee_simd/arithmetic.expected");
 AT_CONSOLE(at_cpu_ee_simd_compare, "cpu/ee_simd/compare.expected");
+AT_CONSOLE(at_cpu_ee_simd_funnel, "cpu/ee_simd/funnel.expected");
 AT_CONSOLE(at_cpu_ee_simd_logic, "cpu/ee_simd/logic.expected");
 AT_CONSOLE(at_cpu_ee_simd_muldiv, "cpu/ee_simd/muldiv.expected");
 AT_CONSOLE(at_cpu_ee_simd_shuffle, "cpu/ee_simd/shuffle.expected");
@@ -59,6 +60,7 @@ void AtCpuEeFpuSqrt(void);
 void AtCpuEeFpuTransfer(void);
 void AtCpuEeSimdArithmetic(void);
 void AtCpuEeSimdCompare(void);
+void AtCpuEeSimdFunnel(void);
 void AtCpuEeSimdLogic(void);
 void AtCpuEeSimdMuldiv(void);
 void AtCpuEeSimdShuffle(void);
@@ -84,6 +86,7 @@ const AtProgram AT_CPU[] = {
     { "cpu/ee_fpu/transfer", AtCpuEeFpuTransfer, at_cpu_ee_fpu_transfer, true },
     { "cpu/ee_simd/arithmetic", AtCpuEeSimdArithmetic, at_cpu_ee_simd_arithmetic, false },
     { "cpu/ee_simd/compare", AtCpuEeSimdCompare, at_cpu_ee_simd_compare, false },
+    { "cpu/ee_simd/funnel", AtCpuEeSimdFunnel, at_cpu_ee_simd_funnel, false },
     { "cpu/ee_simd/logic", AtCpuEeSimdLogic, at_cpu_ee_simd_logic, false },
     { "cpu/ee_simd/muldiv", AtCpuEeSimdMuldiv, at_cpu_ee_simd_muldiv, false },
     { "cpu/ee_simd/shuffle", AtCpuEeSimdShuffle, at_cpu_ee_simd_shuffle, false },
