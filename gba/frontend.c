@@ -3,7 +3,8 @@
 
 // The GBA's frontend (docs/Frontends.md, docs/GBA.md): no files for the runner's journal and crash
 // list, so the run is the report alone, with its mode compiled in: the judge's selfcheck, the
-// references of the suites it runs, then the libc suite and the GBA's video suite (video.c), each
+// references of the suites it runs, then the libc suite, the GBA's video suite (video.c) and the
+// clocks family over its timers (platform_gba.c), each
 // line on mGBA's debug registers and in the cartridge's SRAM (platform_gba.c). The screen names each step as it starts; the program stays on
 // the last screen once the report is closed, as a GBA program has nowhere to return to.
 
@@ -19,19 +20,20 @@
 #include "tests/tests.h"
 #include "video.h"
 
-// The words of the mode file it has none of: a quick run of the libc and graphics families
-static const char GBA_MODE[] = "quick libc graphics";
+// The words of the mode file it has none of: a quick run of the libc, graphics and clocks families
+static const char GBA_MODE[] = "quick libc graphics clocks";
 
 typedef struct {
     const char *name;
     void (*run)(void);
 } GbaStep;
 
-// The references of the suites the GBA runs, the libc family's and its video's: the others keep
-// more than its 256 KiB of work RAM.
+// The references of the suites the GBA runs, the libc family's, its video's and the clocks': the
+// others keep more than its 256 KiB of work RAM.
 static void RunReferenceSteps(void) {
     RunReferenceLibc();
     RunReferenceGbaVideo();
+    RunReferenceClocks();
 }
 
 // The judge's selfcheck first, then those references, then the suites. The judge's support step
@@ -42,6 +44,7 @@ static const GbaStep GBA_STEPS[] = {
     { "reference", RunReferenceSteps },
     { "libc", RunLibc },
     { "gbavideo", RunGbaVideo },
+    { "clocks", RunClocks },
 };
 
 int main(void) {
@@ -56,7 +59,7 @@ int main(void) {
     const RunMode mode = ModeFromText(GBA_MODE);
     char described[REPORT_NOTE_MAX + 1];
     ModeDescribe(described, sizeof(described), &mode,
-                 (uint32_t)(MODE_FAMILY_LIBC | MODE_FAMILY_GRAPHICS));
+                 (uint32_t)(MODE_FAMILY_LIBC | MODE_FAMILY_GRAPHICS | MODE_FAMILY_CLOCKS));
     ReportNote("%s", described);
     for (size_t i = 0; i < sizeof(GBA_STEPS) / sizeof(GBA_STEPS[0]); ++i) {
         printf("%2u %s\n", (unsigned)(i + 1u), GBA_STEPS[i].name);
