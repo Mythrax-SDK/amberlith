@@ -56,9 +56,11 @@ No screens: the run starts by itself and leaves once its report is closed.
 
 ### What it runs
 
-The judge's selfcheck, the libc family's references and the libc suite, the C library alone (newlib)
-([libc](families/Libc.md)): the mode `quick libc`, compiled in. No system suite: the PS1 has no threads, and its
-clock would be a root counter's. No socket suite: it has no network.
+The judge's selfcheck, the libc and clocks families' references, the libc suite, the C library alone (newlib)
+([libc](families/Libc.md)), and the clocks family ([clocks](families/Clocks.md)): root counter 2 at an eighth of the
+CPU clock, kept to 64 bits, and root counter 0 at the CPU clock, counted against counter 1, which counts the lines and
+which the vertical blank sets to nought; the counters' modes are put back after. The mode `quick libc clocks`, compiled
+in. No system suite: the PS1 has no threads, and the C library no clock. No socket suite: it has no network.
 
 ### What fits in its memory
 
@@ -68,7 +70,8 @@ data and the zeroed data take. So the frontend differs from the others as the GB
 
 - **No runner, no files.** The run is the report alone, as on the GBA, with `BASELINE_CASES_MAX` at 16.
 - **The judge's other steps stay out.** Its support step keeps more than the PS1's memory, and `RunReference` holds
-  every family's references; the PS1's reference step is `RunReferenceLibc`, and the link leaves the rest out.
+  every family's references; the PS1's reference step is `RunReferenceLibc` and `RunReferenceClocks`, and the link leaves the rest
+  out.
 
 ## Where it leaves its report
 
