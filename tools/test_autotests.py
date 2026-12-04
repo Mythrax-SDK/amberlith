@@ -144,15 +144,27 @@ class Autotests(unittest.TestCase):
         self.assertIn("the emulator did not start", case["detail"])
 
     def test_ps2_output_up_to_its_end_line(self):
-        where = self.suite("ps2autotests", {"tests/cpu/ee/alu.expected": "-- TEST BEGIN\nadd 1\n-- TEST END\n",
-                                            "tests/cpu/ee/branch.expected": "-- TEST BEGIN\n-- TEST END\n"})
-        built = os.path.join(self.root, "built")
-        os.makedirs(os.path.join(built, "cpu", "ee"))
-        with open(os.path.join(built, "cpu", "ee", "alu.elf"), "w") as f:
-            json.dump({"stdout": "-- TEST BEGIN\r\nadd 1\r\n-- TEST END\r\nthe loader's own line\n"}, f)
-        with open(os.path.join(built, "cpu", "ee", "branch.elf"), "w") as f:
-            json.dump({"stdout": "-- TEST BEGIN\n"}, f)
-        code, lines, err = self.run_tool("ps2autotests", "--suite-dir", where, "--programs", built)
+        where = self.suite("ps2autotests", {
+            "tests/cpu/ee/alu.expected": "-- TEST BEGIN\nadd 1\n-- TEST END\n",
+            "tests/cpu/ee/alu.elf": json.dumps(
+                {"stdout": "-- TEST BEGIN\r\nadd 1\r\n-- TEST END\r\nthe loader's own line\n"}),
+            "tests/cpu/ee/branch.expected": "-- TEST BEGIN\n-- TEST END\n",
+            "tests/cpu/ee/branch.elf": json.dumps({"stdout": "-- TEST BEGIN\n"}),
+        })
+        code, lines, err = self.run_tool("ps2autotests", "--suite-dir", where)
+        cases = {c["name"]: c for c in lines if c["type"] == "case"}
+        self.assertEqual(cases["cpu/ee/alu"]["result"], "pass", cases["cpu/ee/alu"]["detail"])
+
+    def test_the_guests_lines_among_the_emulators(self):
+        where = self.suite("ps2autotests", {
+            "tests/cpu/ee/alu.expected": "-- TEST BEGIN\nadd 1\n-- TEST END\n",
+            "tests/cpu/ee/alu.elf": json.dumps(
+                {"stdout": "elf: entry 001006C8\ntty: -- TEST BEGIN\ntty: add 1\nrun: a line of its own\n"
+                           "tty: -- TEST END\nrun: the program ended\n"}),
+            "tests/cpu/ee/branch.expected": "-- TEST BEGIN\n-- TEST END\n",
+            "tests/cpu/ee/branch.elf": json.dumps({"stdout": "-- TEST BEGIN\n-- TEST END\n"}),
+        })
+        code, lines, err = self.run_tool("ps2autotests", "--suite-dir", where, "--output-prefix", "tty: ")
         cases = {c["name"]: c for c in lines if c["type"] == "case"}
         self.assertEqual(cases["cpu/ee/alu"]["result"], "pass", cases["cpu/ee/alu"]["detail"])
         self.assertEqual((cases["cpu/ee/branch"]["result"], cases["cpu/ee/branch"]["detail"]),

@@ -24,7 +24,7 @@ could not be judged is never a skip.
 
 | Suite | Pinned at | Licence | Programs | Output |
 |---|---|---|---|---|
-| [ps2autotests](https://github.com/unknownbrackets/ps2autotests) | `97469ff` | ISC | 78, built from its sources with ps2dev (`--programs`) | standard output, up to its `-- TEST END` line |
+| [ps2autotests](https://github.com/unknownbrackets/ps2autotests) | `97469ff` | ISC | 78 in the repository, 55 for the EE (`.elf`) and 23 for the IOP (`.irx`) | standard output, up to its `-- TEST END` line |
 | [ps3autotests](https://github.com/RPCS3/ps3autotests) | `b5cff06` | GPL-2.0 | the 16 its `run-tests.py` runs, in the repository | the console's TTY or the `output.txt` a program writes, as `run-tests.py` says for each |
 | [pspautotests](https://github.com/hrydgard/pspautotests) | `e614d1e` | none given | 735, in the repository | standard output |
 
@@ -39,7 +39,9 @@ their authors settle it.
 `--emulator` is the emulator's command line, its words formatted with `{program}` (the program's path), `{tty}` (a file
 for the guest's console output), `{root}` (an empty folder for the guest's files) and `{work}` (the program's folder
 under `--work`). `--only` takes the programs whose names start with its words (`cpu/`, `lv2/sys_process`);
-`--timeout` (default 60 seconds) bounds each.
+`--timeout` (default 60 seconds) bounds each; `--programs` takes them from another folder laid out as the suite's
+`tests/`, as one built from its sources would be; `--output-prefix` reads the guest's console from an emulator that
+prints it among its own lines, the lines that start with it (xspe's PS2 kit: `--output-prefix "tty: "`).
 
 ## What it writes
 
