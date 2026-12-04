@@ -7,6 +7,7 @@
 * [The suites](#the-suites)
 * [Running one](#running-one)
 * [What it writes](#what-it-writes)
+* [The port](#the-port)
 
 ## What the runner does
 
@@ -73,3 +74,28 @@ exactly against the console's output (`"expected_from":"console"`), then the sum
 `--recomp` writes the run as RecompReady's `recomp-run/1`, its build the emulator's (`--project`, default `xspe`,
 `--build-kind`, `--build-commit`, `--pr`, `--tag`) and its machine (`--machine-key`, `--machine-kind`,
 `--machine-cpu`).
+
+## The port
+
+ps2autotests' licence (ISC) lets its programs come into Amberlith, so the PS2's build carries them: `ps2/autotests/`,
+each program a case of the suite `ps2autotests` (the cpu family for its cpu area), named as the suite names it
+(`cpu/ee_fpu/compare`), run as the suite's own `main` runs it (a thread of its own at priority 0x40 with a 32 KiB
+stack, the caller waiting on a semaphore) with its `printf` caught, and judged exactly against the console's output
+for the suite's build of it, its `.expected`, which the ELF carries as the suite has it
+(`ps2/autotests/expected/`, the suite's notice in `ps2/autotests/LICENSE.md`). The judge (`source/autotestsref.c`,
+held by the reference suite on every frontend) reads CRLF as LF and leaves out the decimal the C library writes after
+each float's bits (`3f800000/+1.00`): the bits are the machine's answer, the decimal the console's library's reading
+of them, which wrote an infinity as `NaN` and 2^64 as `18446744073709558264.00`, and newlib writes in its own way.
+
+Each program is the suite's in this program's C, every asm as the suite wrote it. Where GCC 15 and the n32 ABI need it,
+and only there:
+
+- the o32 names of its temporaries are numbered (`$t6` is `$14`), since n32 has no `$t6`;
+- a block that sets `.set noreorder` is wrapped in `.set push` and `.set pop`, since the compiler's code after it
+  counts on the assembler's reordering;
+- an asm that stores through a pointer clobbers memory, and a register it writes is clobbered;
+- a `u128`, which GCC 3.2 kept in one 128-bit register and GCC 15 does not, is a 16-byte slot, loaded with `lq` before
+  the suite's instruction and stored back with `sq` after it (`ps2/autotests/cpu/ee.h`); a slot keeps its upper 64
+  bits from one case to the next, as the console's output shows its registers kept them;
+- the console's C library wrote `NaN` for any value whose exponent is all ones (`fcr.c`'s results).
+
