@@ -67,3 +67,8 @@ size_t PlatformNetworkOff(char *out, size_t out_size) {
     }
     return strlen(out);
 }
+
+const PlatformClocks *PlatformClocksOf(void) {
+    // No time sources listed yet: no step of the console's runs the clocks family
+    return NULL;
+}

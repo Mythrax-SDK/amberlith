@@ -8,8 +8,8 @@ family reports can be believed without them.
 |---|--:|--:|--:|--:|
 | selfcheck | 16 | 16 | 16 | 16 |
 | support | 264 | 244 | 237 | 263 |
-| reference | 578 | 573 | 547 | 578 |
-| **All** | **858** | **833** | **800** | **857** |
+| reference | 586 | 573 | 547 | 586 |
+| **All** | **866** | **833** | **800** | **865** |
 <!-- /counts -->
 
 - **selfcheck**, no hardware involved. That two neighbouring floats measure one unit
@@ -138,6 +138,15 @@ family reports can be believed without them.
     its judge on a stable order and on one with the ties reversed, which both pass, and on a
     record torn between two, an id that is none of them, one lost to its neighbour copied twice
     and the records left as they came, each refused with its sentence;
+  - eight on the clocks family, `source/clocksref.c`: a rate written whole or to four places; a 16-bit
+    counter read across its wrap, and a step back; the step judge on a counter read faster and slower
+    than it counts (the system tick, libnx's 52 ns clock_gettime, a counter at the processor's clock,
+    microseconds), and on a counter moved 4 ms or 4 counts at a time, one that never moves and one that
+    goes back; a blank's length fitted over edges with a late last one and a missed one; the rate judge
+    on the system tick, a time base at 80 MHz for 79.8, 400 and 600 parts slow, no documented rate and
+    a blank at 60 for 59.94; two sources over one stretch, one on another clock and one at half speed,
+    and a reported rate of 19.2 MHz and of ARMv8.6's 1 GHz; sleeps with one try early, a frame late
+    and one late try; a date a second at a time, at half speed, jumping two, going back and short;
   - four on the GBA's video suite, `source/gbavideoref.c`, against a frame, interrupts and stores worked out
     by hand from GBATEK: two frames polled as the GBA shows them, and a V-Blank flag kept through line
     227, an H-Blank flag only in the drawn lines, a skipped line, a 229th and a late V-Counter flag;

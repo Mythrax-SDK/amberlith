@@ -35,3 +35,8 @@ size_t PlatformNetworkOff(char *out, size_t out_size) {
     }
     return 0;
 }
+
+const PlatformClocks *PlatformClocksOf(void) {
+    // No time sources listed yet: no step of Android's runs the clocks family
+    return NULL;
+}

@@ -34,6 +34,7 @@
 | `service` | the service family: commands a game sends to the system's services, each answer held to reden's; only when named, with no row on the start screen; see [service](families/Service.md) |
 | `net` | the net family: nifm, dns, bsd, ssl, acc and friend, against what `sdmc:/amberlith/net` names |
 | `libc` | the libc family: the C library and what it asks of the system, the same cases on every frontend; on the console only when named, on Android in every run that names no family; see [libc](families/Libc.md) |
+| `clocks` | the clocks family: every time source the frontend lists for its machine against its documented rate, the display's vertical blank and the machine's first counter, its resolution, nanosleep's sleeps and the date's seconds; on the console only when named, with no row on the start screen; see [clocks](families/Clocks.md) |
 | `jni` | Android's jni family: native code and the Java runtime calling each other; see [On Android](Android.md) |
 | `framework` | Android's framework family: the framework's Java API and its resources; see [On Android](Android.md) |
 | `music` | the music family: the demos' tracks rendered and held to the host's samples, then played through the audio renderer, silent, and held to them again; only when named, and `all` leaves it out, since outside it and the interactive mode the music makes nothing; no row on the start screen; see [music](families/Music.md) |
@@ -57,7 +58,7 @@
 | `compare=<name>` | once the suites end, this run's times are held to that file's samples: a line for each case held to them, `same`, `slower` or `faster`, and one that sums them up, no verdict changed; see [Baselines](Baseline.md) |
 
 The judge and the cpu suite always run. With no family named, every family runs but audio, pad, kernel, pace, display,
-service, video, game, demo, nvn, libc and music; on Android every family it has ([Frontends](Frontends.md)). Naming a
+service, video, game, demo, nvn, libc, clocks and music; on Android every family it has ([Frontends](Frontends.md)). Naming a
 family runs that family alone, so `quick audio kernel` runs no graphics; `all` is every family but pad, nvn, demo,
 music and pace. A family this
 build lacks is listed in the mode line and skipped. Any other word is quoted and counted in the mode line and has no

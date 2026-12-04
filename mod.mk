@@ -52,9 +52,11 @@ LIBS     := -L$(LIBNX)/lib -lnx -lm -Wl,--start-group -lc -lsysbase -lgcc -Wl,--
 
 # The engine (source/portable.txt), the card's device over the game's nn::fs, the nvn suite, the
 # fractal zooms' cases, the mod's own start, frontend, platform, screens and zooms' way through
-# NVN, and the layer's loader. Less the libc family, which no step here runs: its cases ask the C
-# library for sockets and thread-local storage, and those are libnx's start's to give.
-CFILES   := $(filter-out source/tests/t_libc.c,$(shell grep -v '^\#' source/portable.txt)) \
+# NVN, and the layer's loader. Less the libc and clocks families, which no step here runs: their
+# cases ask the C library for sockets, thread-local storage and its clocks, and those are libnx's
+# start's to give.
+CFILES   := $(filter-out source/tests/t_libc.c source/tests/t_clocks.c source/clocks.c,\
+                         $(shell grep -v '^\#' source/portable.txt)) \
             source/sdk_card.c source/tests/t_nvn.c source/fractalzoom.c \
             mod/start.c mod/frontend.c mod/host.c mod/platform.c mod/screen.c mod/fractal_nvn.c \
             mod/wimsy_nvn.c \
