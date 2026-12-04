@@ -168,6 +168,7 @@ enum {
     MODE_FAMILY_DEMO = 1u << 15,
     MODE_FAMILY_MUSIC = 1u << 16,
     MODE_FAMILY_PACE = 1u << 17,
+    MODE_FAMILY_CLOCKS = 1u << 18,
 };
 
 /// The families the console's build carries. A family named in the file and missing here is
@@ -177,13 +178,14 @@ enum {
                 MODE_FAMILY_KERNEL | MODE_FAMILY_DISPLAY | MODE_FAMILY_VIDEO |                     \
                 MODE_FAMILY_AUDIO | MODE_FAMILY_SERVICE | MODE_FAMILY_NET | MODE_FAMILY_GAME |     \
                 MODE_FAMILY_NVN | MODE_FAMILY_LIBC | MODE_FAMILY_DEMO | MODE_FAMILY_MUSIC |      \
-                MODE_FAMILY_PACE))
+                MODE_FAMILY_PACE | MODE_FAMILY_CLOCKS))
 
 /// The console's families that run only when a word asks for them.
 #define MODE_FAMILIES_ASKED                                                                       \
     ((uint32_t)(MODE_FAMILY_AUDIO | MODE_FAMILY_DISPLAY | MODE_FAMILY_KERNEL | MODE_FAMILY_VIDEO | \
                 MODE_FAMILY_PAD | MODE_FAMILY_SERVICE | MODE_FAMILY_GAME | MODE_FAMILY_NVN |       \
-                MODE_FAMILY_LIBC | MODE_FAMILY_DEMO | MODE_FAMILY_MUSIC | MODE_FAMILY_PACE))
+                MODE_FAMILY_LIBC | MODE_FAMILY_DEMO | MODE_FAMILY_MUSIC | MODE_FAMILY_PACE |      \
+                MODE_FAMILY_CLOCKS))
 
 /// What runs when the file names no family.
 #define MODE_FAMILIES_DEFAULT ((uint32_t)(MODE_FAMILIES_PRESENT & ~MODE_FAMILIES_ASKED))

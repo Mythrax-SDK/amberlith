@@ -95,7 +95,7 @@ _3 families, 4 suites, 51 cases: 49 with a judge (exact 37, level 12; expected f
 ### System and services
 
 <!-- counts: category system -->
-_5 families, 51 suites, 212 cases: 159 with a judge (exact 157, ulp 1, position 1; expected from an emulator 111, the specification 48), 22 without one, 31 not yet seen judged._
+_6 families, 52 suites, 222 cases: 168 with a judge (exact 161, ulp 1, position 1, level 5; expected from an emulator 111, the specification 57), 23 without one, 31 not yet seen judged._
 <!-- /counts -->
 
 - **[fs](./families/Fs.md)** - reads through the file system service
@@ -103,6 +103,7 @@ _5 families, 51 suites, 212 cases: 159 with a judge (exact 157, ulp 1, position 
 - **[Service](./families/Service.md)** - commands a game sends to the system's services
 - **[Net](./families/Net.md)** - nifm, dns, bsd, ssl, acc and friend
 - **[libc](./families/Libc.md)** - the C library under every frontend
+- **[Clocks](./families/Clocks.md)** - every machine's time sources against their documented rates and each other
 
 ### Input
 
@@ -126,7 +127,7 @@ _1 family, 7 suites, 52 cases: 0 with a judge, 52 without one._
 ### The judge and the tools
 
 <!-- counts: category tools -->
-_3 suites, 858 cases: the probe's own code held to its references, before every run._
+_3 suites, 866 cases: the probe's own code held to its references, before every run._
 <!-- /counts -->
 
 - **[The judge](./families/Judge.md)** - selfcheck, support and reference: the probe's own code held to its

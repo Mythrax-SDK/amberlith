@@ -48,6 +48,8 @@ int main(int argc, char **argv) {
     RunLibc();
     RunSystem();
     RunSocket();
+    // The clocks family over the C library's clocks: a PC has no display to count them against.
+    RunClocks();
     // The music family's tracks as this machine renders them: the hashes the console's run is
     // held to are these.
     RunMusicRender();

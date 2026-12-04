@@ -91,6 +91,11 @@ void RunLibc(void);
 void RunSystem(void);
 void RunSocket(void);
 
+/// The clocks family (t_clocks.c, docs/families/Clocks.md): every time source the frontend lists
+/// for its machine (PlatformClocksOf), held to its documented rate and resolution, the display's
+/// vertical blank, the first source and each other; nanosleep's sleeps; the dates' seconds.
+void RunClocks(void);
+
 /// Whether the cases that need a stream socket skip here: the machine refuses one and says its
 /// network is off (netref.h, NetStreamsSkip, which writes the sentence into @p why). The socket
 /// suite asks before its stream cases, and the net family's bsd and ssl suites before theirs.
@@ -597,6 +602,11 @@ void RunReferenceCpuFp(void);
 /// The libc family's judges: the tied sort case's records and its verdict on a library's order of
 /// the ties, against answers worked out by hand: part of the reference suite.
 void RunReferenceLibc(void);
+
+/// The clocks family's judges (source/clocksref.c) against reads, stretches, sleeps and dates
+/// worked out by hand, a machine's right answers and the timer defects the family is there for:
+/// part of the reference suite.
+void RunReferenceClocks(void);
 
 /// The GBA video suite's judges (source/gbavideoref.c) against a frame, interrupts and stores worked
 /// out by hand from GBATEK, and against what a machine that breaks one of its rules would show.

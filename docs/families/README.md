@@ -33,10 +33,11 @@ judge no machine, so the last line leaves them out.
 | System and services | [Service](Service.md) | 40 | 125 | 109 | 0 | 0 | 0 | 108 | 1 | 14 | 2 |
 | System and services | [Net](Net.md) | 6 | 53 | 19 | 0 | 0 | 0 | 0 | 19 | 5 | 29 |
 | System and services | [libc](Libc.md) | 3 | 15 | 15 | 0 | 0 | 0 | 0 | 15 | 0 | 0 |
+| System and services | [Clocks](Clocks.md) | 1 | 10 | 9 | 0 | 0 | 0 | 0 | 9 | 1 | 0 |
 | Input | [Pad](Pad.md) | 2 | 35 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 35 |
 | Speed | [Pace](Pace.md) | 7 | 52 | 0 | 0 | 0 | 0 | 0 | 0 | 52 | 0 |
-| The judge and the tools | [The judge](Judge.md) | 3 | 858 | - | - | - | - | - | - | - | - |
-| **On a machine** | | **119** | **1728** | **1344** | **0** | **18** | **210** | **117** | **999** | **310** | **74** |
+| The judge and the tools | [The judge](Judge.md) | 3 | 866 | - | - | - | - | - | - | - | - |
+| **On a machine** | | **120** | **1738** | **1353** | **0** | **18** | **210** | **117** | **1008** | **311** | **74** |
 <!-- /counts -->
 
 - **[The judge](./Judge.md)** - selfcheck, support and reference, no hardware involved
@@ -62,6 +63,8 @@ judge no machine, so the last line leaves them out.
 - **[Demo](./Demo.md)** - graphics workloads a game runs, drawn for a person to watch, judged and timed,
   among them the [fluid](./Fluid.md), a 2D Navier-Stokes fluid in ping-pong fragment passes
 - **[libc](./Libc.md)** - the C library and what it asks of the system, the same cases on every frontend
+- **[Clocks](./Clocks.md)** - every time source of a machine against its documented rate, the display's vertical
+  blank and the machine's first counter, its resolution, sleeps and the date, over the sources each frontend lists
 - **[Music](./Music.md)** - the demos' music, four tracks an AdLib tracker would play, composed from a seed and
   played by an FM synthesizer in the OPL2's manner, each held to the host's samples and to what the audio renderer
   plays of it

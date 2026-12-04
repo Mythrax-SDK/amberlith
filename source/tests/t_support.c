@@ -1184,7 +1184,8 @@ static void CheckLaunchAndMode(void) {
             (MODE_FAMILY_CPU | MODE_FAMILY_PAD | MODE_FAMILY_GRAPHICS | MODE_FAMILY_FS |
              MODE_FAMILY_KERNEL | MODE_FAMILY_DISPLAY | MODE_FAMILY_VIDEO | MODE_FAMILY_AUDIO |
              MODE_FAMILY_SERVICE | MODE_FAMILY_NET | MODE_FAMILY_GAME | MODE_FAMILY_NVN |
-             MODE_FAMILY_LIBC | MODE_FAMILY_DEMO | MODE_FAMILY_MUSIC | MODE_FAMILY_PACE) &&
+             MODE_FAMILY_LIBC | MODE_FAMILY_DEMO | MODE_FAMILY_MUSIC | MODE_FAMILY_PACE |
+             MODE_FAMILY_CLOCKS) &&
         strcmp(net_said,
                "mode: quick, from the mode file; pictures of failures only; families net") == 0;
     const RunMode flood = ModeFromText(
@@ -1997,7 +1998,7 @@ static void CheckAllWord(void) {
                          strcmp(key, "all") == 0 &&
                          strcmp(said, "mode: quick, from the mode file; pictures of failures "
                                       "only; families cpu graphics fs kernel display video audio "
-                                      "service net game libc") == 0;
+                                      "service net game libc clocks") == 0;
     const bool added = ModeFamiliesToRun(&(RunMode){ .all = true,
                                                      .families_named = MODE_FAMILY_PAD |
                                                                        MODE_FAMILY_NVN |
