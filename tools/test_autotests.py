@@ -204,7 +204,7 @@ class Autotests(unittest.TestCase):
         where = self.suite("ps2autotests", {
             "tests/cpu/ee/alu.expected": "-- TEST BEGIN\nadd 1\n-- TEST END\n",
             "tests/cpu/ee/alu.elf": json.dumps(
-                {"stdout": "-- TEST BEGIN\r\nadd 1\r\n-- TEST END\r\nthe loader's own line\n"}),
+                {"stdout": "loading host:alu.elf\n-- TEST BEGIN\r\nadd 1\r\n-- TEST END\r\nthe loader's own line\n"}),
             "tests/cpu/ee/branch.expected": "-- TEST BEGIN\n-- TEST END\n",
             "tests/cpu/ee/branch.elf": json.dumps({"stdout": "-- TEST BEGIN\n"}),
         })

@@ -46,7 +46,7 @@ They are xspe's, which registers these programs as failures it expects, each wit
 
 | Suite | Pinned at | Licence | Programs | Output |
 |---|---|---|---|---|
-| [ps2autotests](https://github.com/unknownbrackets/ps2autotests) | `97469ff` | ISC | 78 in the repository, 55 for the EE (`.elf`) and 23 for the IOP (`.irx`) | standard output, up to its `-- TEST END` line |
+| [ps2autotests](https://github.com/unknownbrackets/ps2autotests) | `97469ff` | ISC | 78 in the repository, 55 for the EE (`.elf`) and 23 for the IOP (`.irx`) | standard output, from its `-- TEST BEGIN` line to its `-- TEST END` line, as `gentest.py` cuts the loader's lines around them |
 | [ps3autotests](https://github.com/RPCS3/ps3autotests) | `b5cff06` | GPL-2.0 | 18 in the repository: the 16 its `run-tests.py` runs, and the two RSX programs it does not list (`rsx/methods_pfifo_puller`, `rsx/methods_sce_driver`), as xspe runs them | the console's TTY or the `output.txt` a program writes, as `run-tests.py` says for each |
 | [pspautotests](https://github.com/hrydgard/pspautotests) | `e614d1e` | none given | 735, in the repository | standard output |
 
