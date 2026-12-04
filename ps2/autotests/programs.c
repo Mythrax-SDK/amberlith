@@ -33,6 +33,10 @@ AT_CONSOLE(at_cpu_ee_fpu_fcr, "cpu/ee_fpu/fcr.expected");
 AT_CONSOLE(at_cpu_ee_fpu_muldiv, "cpu/ee_fpu/muldiv.expected");
 AT_CONSOLE(at_cpu_ee_fpu_sqrt, "cpu/ee_fpu/sqrt.expected");
 AT_CONSOLE(at_cpu_ee_fpu_transfer, "cpu/ee_fpu/transfer.expected");
+AT_CONSOLE(at_cpu_ee_simd_arithmetic, "cpu/ee_simd/arithmetic.expected");
+AT_CONSOLE(at_cpu_ee_simd_compare, "cpu/ee_simd/compare.expected");
+AT_CONSOLE(at_cpu_ee_simd_logic, "cpu/ee_simd/logic.expected");
+AT_CONSOLE(at_cpu_ee_simd_shuffle, "cpu/ee_simd/shuffle.expected");
 
 void AtCpuEeAlu(void);
 void AtCpuEeBranch(void);
@@ -50,6 +54,10 @@ void AtCpuEeFpuFcr(void);
 void AtCpuEeFpuMuldiv(void);
 void AtCpuEeFpuSqrt(void);
 void AtCpuEeFpuTransfer(void);
+void AtCpuEeSimdArithmetic(void);
+void AtCpuEeSimdCompare(void);
+void AtCpuEeSimdLogic(void);
+void AtCpuEeSimdShuffle(void);
 
 const AtProgram AT_CPU[] = {
     { "cpu/ee/alu", AtCpuEeAlu, at_cpu_ee_alu, false },
@@ -68,5 +76,9 @@ const AtProgram AT_CPU[] = {
     { "cpu/ee_fpu/muldiv", AtCpuEeFpuMuldiv, at_cpu_ee_fpu_muldiv, true },
     { "cpu/ee_fpu/sqrt", AtCpuEeFpuSqrt, at_cpu_ee_fpu_sqrt, true },
     { "cpu/ee_fpu/transfer", AtCpuEeFpuTransfer, at_cpu_ee_fpu_transfer, true },
+    { "cpu/ee_simd/arithmetic", AtCpuEeSimdArithmetic, at_cpu_ee_simd_arithmetic, false },
+    { "cpu/ee_simd/compare", AtCpuEeSimdCompare, at_cpu_ee_simd_compare, false },
+    { "cpu/ee_simd/logic", AtCpuEeSimdLogic, at_cpu_ee_simd_logic, false },
+    { "cpu/ee_simd/shuffle", AtCpuEeSimdShuffle, at_cpu_ee_simd_shuffle, false },
 };
 const size_t AT_CPU_COUNT = sizeof(AT_CPU) / sizeof(AT_CPU[0]);
