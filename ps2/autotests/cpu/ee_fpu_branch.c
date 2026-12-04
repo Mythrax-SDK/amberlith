@@ -22,7 +22,7 @@ enum BranchResultFlags {
                  ".set noreorder\n"                                                                \
                  ""                                                                                \
                  "lui %0, 0\n"                                                                     \
-                 "or $t9, $0, $ra\n"                                                               \
+                 "or $25, $0, $ra\n"                                                               \
                  "" #OP " " #OP "_branch%=\n"                                                      \
                  "ori %0, %0, 4\n"                                                                 \
                  ""                                                                                \
@@ -31,16 +31,16 @@ enum BranchResultFlags {
                  "" #OP "_branch%=:\n"                                                             \
                  "ori %0, %0, 1\n"                                                                 \
                  "" #OP "_skip%=:\n"                                                               \
-                 "beq $t9, $ra, " #OP "_done%=\n"                                                  \
+                 "beq $25, $ra, " #OP "_done%=\n"                                                  \
                  "nop\n"                                                                           \
                  ""                                                                                \
-                 "or $ra, $0, $t9\n"                                                               \
+                 "or $ra, $0, $25\n"                                                               \
                  "ori %0, %0, 2\n"                                                                 \
                  "" #OP "_done%=:\n"                                                               \
                  ".set pop\n"                                                                      \
                  : "=&r"(result)                                                                   \
                  :                                                                                 \
-                 : "t9")
+                 : "$25")
 
 static inline void PRINT_BRANCH(const u32 result, bool newline) {
     AtPrintf("%s, ", (result & BRANCH_FOLLOWED) != 0 ? "followed" : "skipped");
@@ -55,13 +55,13 @@ static inline void SET_FC_I(int flag) {
     register u32 mask = ~(1u << 23);
     register u32 bit = (u32)flag << 23;
 
-    asm volatile("cfc1 $t6, $31\n"
-                 "and $t6, $t6, %0\n"
-                 "or $t6, $t6, %1\n"
-                 "ctc1 $t6, $31\n"
+    asm volatile("cfc1 $14, $31\n"
+                 "and $14, $14, %0\n"
+                 "or $14, $14, %1\n"
+                 "ctc1 $14, $31\n"
                  :
                  : "r"(mask), "r"(bit)
-                 : "t6");
+                 : "$14");
 }
 
 static inline void SET_FC_CMP_TRUE(void) {

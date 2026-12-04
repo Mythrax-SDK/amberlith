@@ -7,7 +7,9 @@
 
 // The PS2's port of ps2autotests (docs/Autotests.md, "The port"): each program of the suite as its
 // authors wrote it, in this program's C, run as their build of it ran on the console and judged
-// against what the console printed for it, its .expected (source/autotestsref.c).
+// against what the console printed for it, its .expected (source/autotestsref.c). The registers
+// its asm names in the o32 ABI ($t6, $t0, $t9, $v0) are numbered ($14, $8, $25, $2): the n32 ABI
+// GCC 15 builds for names $12 to $15 t0 to t3 and has no t6.
 
 /// The suite's printf, caught for the judge
 [[gnu::format(printf, 1, 2)]] void AtPrintf(const char *format, ...);
