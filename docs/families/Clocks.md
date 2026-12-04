@@ -132,6 +132,10 @@ pass. A console's run of the case gives the reference.
 | PS2 | the EE core's Count | counter, 32 bits | no reference | no reference | no document read here gives the core's clock |
 | PS2 | `clock_gettime`, `time()` | | 1000000000; 1 | no reference; 1 | POSIX |
 | PS2 | the GS's VSINT, the beat | | 60000 / 1001 | | NTSC's fields: `init_scr` calls `SetGsCrt(1, 2, 0)`, NTSC interlaced (ps2sdk's libdebug) |
+| PS1 | root counter 2 at an eighth of the CPU clock, first | counter, kept to 64 bits | 33868800 / 8 | 1 | psx-spx: the CPU clock, 33.8688 MHz, 44100 x 300h; counter 2's prescaler of 8 |
+| PS1 | root counter 0 at the CPU clock | counter, 16 bits | 33868800 | 1 | the same |
+| PS1 | `clock_gettime(CLOCK_MONOTONIC)`, `time()` | | | | `ps1/posix.c` answers ENOSYS: unavailable |
+| PS1 | root counter 1 set to nought at each vertical blank, the beat | | no reference | | psx-spx gives the frame rate as "ca." two ways (59.29 and 59.826 Hz for NTSC), and the GPU's mode is the BIOS's |
 | GBA | timers 0 and 1 chained at the system clock, first | counter, 32 bits | 16777216 | 1 | GBATEK: the system clock, 2^24 Hz; a timer counts up by one a tick of its prescaler |
 | GBA | timer 2 at a 64th of the system clock | counter, 16 bits | 262144 | 1 | the same |
 | GBA | timer 3 at a 1024th of the system clock | counter, 16 bits | 16384 | 1 | the same |
