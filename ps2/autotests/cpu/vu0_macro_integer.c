@@ -156,15 +156,15 @@ static void test_##OP(void) { \
     SET_VI(vi1, 0x1337); \
     SET_VI(vi2, 0xDEAD); \
     SET_VI(vi3, 0x7331); \
-    VZDI(OP, vi1, vi2, vi3); \
+    VZDD(OP, vi1, vi2, vi3); \
     AtPrintf("  %s -> $0: ", #OP); \
     PRINT_VI(vi1, true); \
     \
     AtPrintf("\n"); \
 }
 
-// The suite's VDDI cases call VDDD, whose third operand is an immediate there: VDDI writes it
-// without the $ a register takes
+// The suite's VDDI cases call VDDD, and its VDDD tests' $0 case VZDI: each where the other's third
+// operand goes, a register in one and an immediate in the other, which GAS 2.4x tells apart by the $
 #define VDDI_OP_DO_III(OP, d, s, t) \
     do { \
         struct Vu0Flags flags; \
