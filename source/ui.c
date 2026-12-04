@@ -628,6 +628,7 @@ static const struct {
     { "friend", UI_FAMILY_NET },
     { "libc", UI_FAMILY_LIBC },       { "system", UI_FAMILY_LIBC },
     { "socket", UI_FAMILY_LIBC },
+    { "clocks", UI_FAMILY_CLOCKS },
     { "game", UI_FAMILY_GAME },       { "wimsy", UI_FAMILY_GAME },
     { "mandelbrot", UI_FAMILY_DEMO }, { "julia", UI_FAMILY_DEMO },
     { "fluid", UI_FAMILY_DEMO },       { "fluid-alias", UI_FAMILY_DEMO },
@@ -674,6 +675,8 @@ const char *UiFamilyName(UiFamily family) {
         return "game";
     case UI_FAMILY_LIBC:
         return "libc";
+    case UI_FAMILY_CLOCKS:
+        return "clocks";
     case UI_FAMILY_DEMO:
         return "demo";
     case UI_FAMILY_MUSIC:
@@ -4089,6 +4092,9 @@ static const char *FamilyWords(UiFamily family) {
         return "Everything at once, as a game does it: the scene and the Wimsy levels.";
     case UI_FAMILY_LIBC:
         return "The C library and what it asks of the system.";
+    case UI_FAMILY_CLOCKS:
+        return "The machine's time sources: each against its documented rate, the display's "
+               "vertical blank and the others; sleeps and the date.";
     case UI_FAMILY_DEMO:
         return "Demos to watch, each frame a graphics workload a game runs, chosen frames judged "
                "and every frame timed.";

@@ -2559,5 +2559,6 @@ void RunReference(void) {
     RunReferenceCpuFp();
     RunReferencePace();
     RunReferenceLibc();
+    RunReferenceClocks();
     RunReferenceGbaVideo();
 }

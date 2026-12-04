@@ -125,7 +125,8 @@ make -f host.mk host-run
 It builds what touches no console and runs it here, twice, the second time on a stack of 1 MiB, the least a frontend
 gives the whole engine (the PS3's main thread), so a frame that outgrows it fails here: the three judge suites, the screens and their navigation (on
 frames composed in memory from a fixture), the picture writer, the mode file's words and the time a case reports,
-and the [libc](families/Libc.md) family's cases on this machine's C library. Then [the NVN layer](NvnLayer.md)'s
+the [libc](families/Libc.md) family's cases on this machine's C library and the [clocks](families/Clocks.md) family's on
+its clocks. Then [the NVN layer](NvnLayer.md)'s
 own test, built for each of its API versions and for a game's own driver, the test of what the mod reads of a
 game's SDK module (`mod/tests/host_test.c`), and the tools' tests (`tools/perf.py`,
 `tools/run.py`, `tools/validate.py`, `tools/libc-math.py`, `tools/dksh-handles.py`, `tools/astc-blocks.py`,

@@ -39,6 +39,7 @@ for its screens. It writes files with stdio; a machine with no file system gets 
 | `PlatformLog`, the machine's log | yes | the debug string service | logcat, tag `amberlith` | the kernel's `sceClibPrintf` | the kernel's debug string, `svcOutputDebugString` | no$gba's debug port (`nocashWrite`) | mGBA's debug registers, and the cartridge's SRAM | lv2's TTY, `sys_tty_write` | the EE's serial port (`sio_write`) | the BIOS's TTY, `putchar` A(3Ch) | standard output |
 | `PlatformLogIsStandardOutput`, whether a case can read the log back | yes | no | no | no | no | no | no | no | no | no | yes |
 | `PlatformSocketsOpen`, for the socket suite | when it runs that suite | bsd (`socketInitializeDefault`) | nothing to bring up | no: not among its steps | soc:U (`socInit`, with a buffer of its own) | no: not among its steps | no: no network | the network module (`netInitialize`) | no: not among its steps | no: no network | nothing to bring up |
+| `PlatformClocksOf`, the time sources and the vertical blank for the clocks family | when it runs that family | not yet | not yet | not yet | not yet | not yet | not yet | not yet | not yet | not yet | the C library's clocks and `time()`; no display |
 | `PlatformSurface*`, a surface to draw into and read back | when it runs a drawing suite of the engine's | no: its graphics family is deko3d's own | not yet | no: its gxm suite is its own | no | no | no | no | no | no | no |
 
 Files, time and threads come from the C library itself: stdio, `clock_gettime` and pthreads, which newlib on the
@@ -77,7 +78,7 @@ The rest is the frontend's own code, around the runner's calls (`runner.h`):
 | The PS3 (SELF, PKG) | `ps3/frontend.c`, `ps3/platform_ps3.c`, `ps3/libc.c`, `ps3/screen.c` | `/dev_hdd0/game/AMBR00001/USRDIR` | judge always; libc (the libc, system and socket suites) when no word names one ([On the PS3](PS3.md)) |
 | The PS2 (ELF) | `ps2/frontend.c`, `ps2/platform_ps2.c` | `mc0:/AMBERLITH` on the memory card | judge always, with the libc family's references alone; libc (the libc and system suites) when no word names one ([On the PS2](PS2.md)) |
 | The PS1 (EXE) | `ps1/frontend.c`, `ps1/platform_ps1.c`, `ps1/posix.c`, `ps1/start.S` | none: the report on the BIOS's TTY | the report alone, its mode `quick libc` compiled in: the judge's selfcheck and the libc family's references, then the libc suite ([On the PS1](PS1.md)) |
-| Host | `source/host_main.c`, `source/platform_host.c` | none: `amberlith-host-report.jsonl` where it runs | the judge and the libc family, every time ([Build](Build.md#the-host-build)) |
+| Host | `source/host_main.c`, `source/platform_host.c` | none: `amberlith-host-report.jsonl` where it runs | the judge, the libc family and clocks, every time ([Build](Build.md#the-host-build)) |
 
 The console runs the libc family only when a word names it, so a run that names no family reports what it did
 before the family existed.

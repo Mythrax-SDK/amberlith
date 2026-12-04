@@ -864,6 +864,14 @@ reference	game: the work note says each frame's draws, dispatches and submission
 reference	wimsy: the game level's crowd, its world, its drawings' textures, and the machine that draws it as asked	judge	none	-	nro,host
 reference	wimsy: the game level's shape: its keys' words, the line, the names' tag, a model's draws, a small crowd	judge	none	-	nro,host
 reference	the references' own floor and ceil are C's, each zero's sign and NaN too	judge	none	-	host
+reference	clocks: a rate is written whole, or to four places, or as no reference	judge	none	-	host
+reference	clocks: a counter narrower than 64 bits moves forward across its wrap, and a count that comes back lower is a step back	judge	none	-	host
+reference	clocks: the step judge takes a counter's step from fast and slow reads, and refuses a coarse, still or backward one	judge	none	-	host
+reference	clocks: a blank's length is fitted over every edge, so a late last edge moves it less than end to end	judge	none	-	host
+reference	clocks: the rate judge holds sources and blanks to 500 parts in a million, and a rate no document gives is unreferenced	judge	none	-	host
+reference	clocks: sources agree over a stretch, one on another clock or speed does not; a reported rate is the documented one	judge	none	-	host
+reference	clocks: the sleep judge refuses a try that ends early and a middle try 2 ms late, and takes one late try	judge	none	-	host
+reference	clocks: the date judge takes a second at a time with the first source, and refuses another speed, a jump or a step back	judge	none	-	host
 cpu	clz counts each of sixteen 8-bit lanes	cpu	exact	spec	nro
 cpu	clz counts each of eight 16-bit lanes	cpu	exact	spec	nro
 cpu	clz counts each of four 32-bit lanes	cpu	exact	spec	nro
@@ -2139,6 +2147,16 @@ system	the monotonic clock moves forward over a 20 ms sleep	libc	exact	spec	nro,
 socket	a TCP socket listens on loopback, connects and echoes	libc	exact	spec	nro,host
 socket	a UDP datagram goes over loopback and comes back	libc	exact	spec	nro,host
 socket	a connection to a closed loopback port is refused	libc	exact	spec	nro,host
+clocks	clock_gettime(CLOCK_MONOTONIC) never goes back over 20000 reads	clocks	exact	spec	host
+clocks	clock_gettime(CLOCK_MONOTONIC) moves 1 at a time	clocks	exact	spec	host
+clocks	clock_gettime(CLOCK_REALTIME) never goes back over 20000 reads	clocks	exact	spec	host
+clocks	clock_gettime(CLOCK_REALTIME) moves 1 at a time	clocks	exact	spec	host
+clocks	every time source is read together over a stretch of two seconds	clocks	none	-	host
+clocks	clock_gettime(CLOCK_REALTIME) agrees with clock_gettime(CLOCK_MONOTONIC) over the stretch	clocks	level	spec	host
+clocks	nanosleep of 1 ms never ends early and ends within 2 ms of it, timed by clock_gettime(CLOCK_MONOTONIC)	clocks	level	spec	host
+clocks	nanosleep of 5 ms never ends early and ends within 2 ms of it, timed by clock_gettime(CLOCK_MONOTONIC)	clocks	level	spec	host
+clocks	nanosleep of 20 ms never ends early and ends within 2 ms of it, timed by clock_gettime(CLOCK_MONOTONIC)	clocks	level	spec	host
+clocks	time() moves one second at a time, as clock_gettime(CLOCK_MONOTONIC)'s seconds go	clocks	level	spec	host
 game	a graphics device, a way to the display, the renderer and the card's file come up	game	none	-	nro
 game	600 frames draw the image the processor works out, every frame	game	exact	spec	nro
 game	the audio thread's tone keeps the level the renderer's model gives	game	level	spec	nro

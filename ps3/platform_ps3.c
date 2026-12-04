@@ -74,3 +74,8 @@ size_t PlatformNetworkOff(char *out, size_t out_size) {
     }
     return strlen(out);
 }
+
+const PlatformClocks *PlatformClocksOf(void) {
+    // No time sources listed yet: no step of the PS3's runs the clocks family
+    return nullptr;
+}

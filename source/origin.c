@@ -155,6 +155,9 @@ static const struct {
     { "libc", REPORT_FROM_SPEC },
     { "system", REPORT_FROM_SPEC },
     { "socket", REPORT_FROM_SPEC },
+    // Each machine's time sources against the rates its manuals, SDK headers and public hardware
+    // references give (docs/families/Clocks.md).
+    { "clocks", REPORT_FROM_SPEC },
     // The frames and samples this program works out on the processor.
     { "game", REPORT_FROM_SPEC },
     { "wimsy", REPORT_FROM_SPEC },
