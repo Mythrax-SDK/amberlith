@@ -27,6 +27,11 @@
   tools the PS1's disc and the PS2's and PS3's disc images are written with (`ps1.mk`, `ps2.mk`, `ps3.mk`), mkpsxiso at
   its release v2.30 as `tools/mkpsxiso.sh` builds it, xorriso as the CI's runner carries it. mkpsxiso under GPL-2.0,
   in its `LICENSE.md`; xorriso under GPL-3.0-or-later. They run where the discs are made; nothing of them is on a disc.
+- **ps1-tests**, https://github.com/JaCzekanski/ps1-tests: the programs the PS1's build carries as the suite
+  `ps1tests`, in this program's C, each with what a console printed for it, its `psx.log` (`ps1/ps1tests/`, commit
+  f727802; [The port](Autotests.md#the-port)). MIT licence, in `ps1/ps1tests/LICENSE.md` (copyright 2020 Jakub
+  Czekański). Nothing of PSn00bSDK (MPL-2.0), which the suite builds on, came with them: what
+  the programs took from it is written here over the registers (`ps1/ps1tests/hw.c`, `bios.S`).
 - **libnx**, https://github.com/switchbrew/libnx: the library every call to the console's services
   goes through. ISC licence, in its `LICENSE.md` (copyright 2017-2018 libnx Authors).
 - **deko3d**, https://github.com/devkitPro/deko3d: the graphics library the drawing suites use, which
