@@ -119,6 +119,9 @@ static const RunnerStep STEPS[] = {
     { "sched", RunSched, MODE_FAMILY_KERNEL, false, true },
     // Untimed too: what a case judges is the kernel's answer, and one sleeps out a timeout.
     { "svc", RunSvc, MODE_FAMILY_KERNEL, false, true },
+    // The machine's time sources against the display's vertical blank and each other, before the
+    // pace family times its work with them. Untimed: what a case judges is a clock, over seconds.
+    { "clocks", RunClocks, MODE_FAMILY_CLOCKS, false, true },
     // The pace family: how fast the machine goes. Untimed by the passes: every case times its
     // own work several times over and reports the middle one. Before the display family, since
     // its last suite makes a graphics device, which under Eden never finished its first submit
