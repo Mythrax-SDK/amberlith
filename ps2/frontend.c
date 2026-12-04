@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <sys/stat.h>
 
+#include "autotests/autotests.h"
 #include "mode.h"
 #include "platform.h"
 #include "report.h"
@@ -31,11 +32,17 @@ static void RunSupportSteps(void) {
     RunSupportSettle();
 }
 
-// The references of the suites the PS2 runs, the libc and clocks families': the others judge suites
-// it has not.
+// The references of the suites the PS2 runs, the libc and clocks families' and ps2autotests': the
+// others judge suites it has not.
 static void RunReferenceSteps(void) {
     RunReferenceLibc();
     RunReferenceClocks();
+    RunReferenceAutotests();
+}
+
+// The console's own suite, ps2autotests, its cpu area ported (docs/Autotests.md, "The port")
+static void RunPs2AutotestsCpu(void) {
+    AtRun(AT_CPU, AT_CPU_COUNT);
 }
 
 // The judge first and always, as on every frontend; then the C library's cases. The socket suite
@@ -47,6 +54,7 @@ static const RunnerStep STEPS[] = {
     { "libc", RunLibc, MODE_FAMILY_LIBC, false, true },
     { "system", RunSystem, MODE_FAMILY_LIBC, false, true },
     { "clocks", RunClocks, MODE_FAMILY_CLOCKS, false, true },
+    { "ps2autotests", RunPs2AutotestsCpu, MODE_FAMILY_CPU, false, true },
 };
 
 static struct {
@@ -62,7 +70,7 @@ static struct {
         .hash = AMBERLITH_HASH,
         .steps = STEPS,
         .step_count = sizeof(STEPS) / sizeof(STEPS[0]),
-        .present = (uint32_t)(MODE_FAMILY_LIBC | MODE_FAMILY_CLOCKS),
+        .present = (uint32_t)(MODE_FAMILY_LIBC | MODE_FAMILY_CLOCKS | MODE_FAMILY_CPU),
         .asked = 0u,
     },
 };

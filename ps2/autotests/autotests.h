@@ -1,0 +1,42 @@
+// SPDX-FileCopyrightText: Copyright 2026 Amberlith contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include <stddef.h>
+
+// The PS2's port of ps2autotests (docs/Autotests.md, "The port"): each program of the suite as its
+// authors wrote it, in this program's C, run as their build of it ran on the console and judged
+// against what the console printed for it, its .expected (source/autotestsref.c).
+
+/// The suite's printf, caught for the judge
+[[gnu::format(printf, 1, 2)]] void AtPrintf(const char *format, ...);
+
+/// The suite's schedf: printed into a buffer of its own, which AtFlushSchedf prints whole, so a
+/// program that switches threads prints its lines in one go (common-ee.cpp's schedf)
+[[gnu::format(printf, 1, 2)]] void AtSchedf(const char *format, ...);
+void AtFlushSchedf(void);
+
+/// The suite's getThreadPriority: @p thread's current priority, or -1 when the kernel refers no
+/// such thread
+int AtThreadPriority(int thread);
+
+/// One program of the suite: its name there ("cpu/ee_fpu/compare"), its body (the suite's
+/// test_main), the console's output for it, and whether it prints each float's decimal after its
+/// bits, which the judge leaves out (AutotestsSame)
+typedef struct {
+    const char *name;
+    void (*main)(void);
+    const char *console;
+    bool floats;
+} AtProgram;
+
+/// The programs of the cpu area (cpu/ee, ee_fpu, ee_simd, ee_cop0, vu0_macro), in the suite's
+/// order
+extern const AtProgram AT_CPU[];
+extern const size_t AT_CPU_COUNT;
+
+/// Each of @p count programs as one case of the suite `ps2autotests`, named as the suite names it:
+/// run on a thread of its own at priority 0x40 with a 32 KiB stack while this one waits, as the
+/// suite's main runs its test_main, then judged exactly against the console's output.
+void AtRun(const AtProgram *programs, size_t count);

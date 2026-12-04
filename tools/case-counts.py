@@ -81,7 +81,8 @@ COLUMNS = (
 )
 
 # Suites ui.c's FAMILIES has no row for: the Switch 2 build's own family, Android's two and its C library's
-# suite, the mod's own, whose cases bring the game's NVN driver up, the Vita's GPU suite and the GBA's video suite.
+# suite, the mod's own, whose cases bring the game's NVN driver up, the Vita's GPU suite, the GBA's video suite and
+# the PS2's port of the console's own suite, its cpu area (docs/Autotests.md).
 EXTRA_FAMILIES = {
     "nvn2": "nvn2",
     "jni": "jni",
@@ -90,6 +91,7 @@ EXTRA_FAMILIES = {
     "mod": "nvn",
     "gxm": "graphics",
     "gbavideo": "graphics",
+    "ps2autotests": "cpu",
 }
 # What a family is called in a table, and its page under docs/families/.
 FAMILY_PAGES = collections.OrderedDict(
