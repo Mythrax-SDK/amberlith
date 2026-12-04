@@ -28,8 +28,10 @@ New here? Start with [Build](./Build.md), then [the mode file](./ModeFile.md) an
   - **[On the GBA](./GBA.md)** - Amberlith's GBA ROM, its report read back from mGBA's log or the cartridge's save
   - **[On the PS3](./PS3.md)** - Amberlith's SELF and package, on a console and in an emulator, and what the frontend
     gives itself
-  - **[Frontends](./Frontends.md)** - one engine for the console, Android, the Vita, the 3DS, the DS, the GBA, the PS3
-    and a PC, and how another fits
+  - **[On the PS2](./PS2.md)** - Amberlith's ELF and its disc, on a console and in an emulator such as xspe
+  - **[On the PS1](./PS1.md)** - Amberlith's EXE and its disc, on a console and in an emulator such as xspe
+  - **[Frontends](./Frontends.md)** - one engine for the Switch, Android, the Vita, the 3DS, the DS, the GBA, the PS3,
+    the PS2, the PS1 and a PC, and how another fits
   - **[On the console](./Console.md)** - the two modes, the screens and the buttons
   - **[The browser](./UI.md)** - a family, a suite, a case or a demo at a time, and the demos' HUD
   - **[The mode file](./ModeFile.md)** - the words that choose what runs
